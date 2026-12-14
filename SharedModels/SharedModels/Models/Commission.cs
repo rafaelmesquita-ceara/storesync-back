@@ -7,7 +7,8 @@ public class Commission
     public Employee? Employee { get; set; }
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
-    public string Reference { get; set; } = string.Empty;
+    /// <summary>Vazia na criação → gerada pelo banco em sequência (00034).</summary>
+    public string? Reference { get; set; }
     public string? Observation { get; set; }
     public decimal CommissionRate { get; set; }
     public decimal TotalSales { get; set; }

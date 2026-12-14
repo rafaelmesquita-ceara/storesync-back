@@ -148,12 +148,21 @@ namespace StoreSyncBack.Repositories
                 )
                 VALUES (
                     @CommissionId, @EmployeeId, @StartDate, @EndDate,
-                    @Reference, @Observation, @CommissionRate,
+                    COALESCE(@Reference, LPAD(nextval('commission_reference_seq')::TEXT, 5, '0')), @Observation, @CommissionRate,
                     @TotalSales, @CommissionValue, @CreatedAt
-                );
+                )
+                RETURNING reference;
             ";
 
-            return await _db.ExecuteAsync(sql, commission);
+            // Parâmetros explícitos: o cast "::" no SQL desliga o filtro de parâmetros do Dapper,
+            // que tentaria enviar a navegação Employee.
+            commission.Reference = await _db.ExecuteScalarAsync<string>(sql, new
+            {
+                commission.CommissionId, commission.EmployeeId, commission.StartDate, commission.EndDate,
+                commission.Reference, commission.Observation, commission.CommissionRate,
+                commission.TotalSales, commission.CommissionValue, commission.CreatedAt
+            });
+            return 1;
         }
 
         public async Task<int> DeleteCommissionAsync(Guid commissionId)

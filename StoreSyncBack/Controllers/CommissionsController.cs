@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
-using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
@@ -10,12 +9,10 @@ namespace StoreSyncBack.Controllers
     public class CommissionsController : ControllerBase
     {
         private readonly ICommissionService _service;
-        private readonly ILogger<CommissionsController> _logger;
 
-        public CommissionsController(ICommissionService service, ILogger<CommissionsController> logger)
+        public CommissionsController(ICommissionService service)
         {
             _service = service;
-            _logger = logger;
         }
 
         /// <summary>Lista com filtros: employeeId, search (referência ou funcionário), from/to (período que encosta).</summary>
@@ -54,19 +51,12 @@ namespace StoreSyncBack.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] Commission commission)
         {
-            try
-            {
-                var affected = await _service.CreateCommissionAsync(commission);
-                if (affected <= 0)
-                    return BadRequest("Não foi possível criar a comissão.");
+            // Sem reference → gerada em sequência e devolvida no corpo (00034)
+            var affected = await _service.CreateCommissionAsync(commission);
+            if (affected <= 0)
+                return BadRequest("Não foi possível criar a comissão.");
 
-                return CreatedAtAction(nameof(GetById), new { id = commission.CommissionId }, commission);
-            }
-            catch (InvalidOperationException ex) when (ex is not BusinessException)
-            {
-                _logger.LogWarning(ex, "Regra de negócio CreateCommission violada");
-                return UnprocessableEntity(ex.Message);
-            }
+            return CreatedAtAction(nameof(GetById), new { id = commission.CommissionId }, commission);
         }
 
         [HttpDelete("{id:guid}")]

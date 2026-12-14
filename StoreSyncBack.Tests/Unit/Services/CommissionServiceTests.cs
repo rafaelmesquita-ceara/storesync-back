@@ -2,6 +2,7 @@ using FluentAssertions;
 using Moq;
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 using StoreSyncBack.Services;
 using StoreSyncBack.Tests.Fixtures;
 using Xunit;
@@ -81,7 +82,7 @@ namespace StoreSyncBack.Tests.Unit.Services
         }
 
         [Fact]
-        public async Task CreateCommissionAsync_PeriodoSobrepostoExistente_LancaInvalidOperationException()
+        public async Task CreateCommissionAsync_PeriodoSobrepostoExistente_LancaCommissionOverlap()
         {
             // Arrange
             var employee = TestData.CreateEmployee();
@@ -99,14 +100,17 @@ namespace StoreSyncBack.Tests.Unit.Services
                 .ReturnsAsync(existing);
 
             // Act & Assert
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            var ex = await Assert.ThrowsAsync<BusinessException>(() =>
                 _service.CreateCommissionAsync(commission));
 
             ex.Message.Should().Contain("001");
+            ex.Code.Should().Be("commission_overlap");
+            ex.Extensions["conflictId"].Should().Be(existing.CommissionId);
+            ex.Extensions["conflictReference"].Should().Be("001");
         }
 
         [Fact]
-        public async Task CreateCommissionAsync_SemVendasNoPeriodo_LancaInvalidOperationException()
+        public async Task CreateCommissionAsync_SemVendasNoPeriodo_LancaCommissionNoSales()
         {
             // Arrange
             var employee = TestData.CreateEmployee();
@@ -122,10 +126,11 @@ namespace StoreSyncBack.Tests.Unit.Services
                 .ReturnsAsync(0m);
 
             // Act & Assert
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            var ex = await Assert.ThrowsAsync<BusinessException>(() =>
                 _service.CreateCommissionAsync(commission));
 
             ex.Message.Should().Contain("Nenhuma venda");
+            ex.Code.Should().Be("commission_no_sales");
         }
 
         [Fact]
@@ -183,18 +188,63 @@ namespace StoreSyncBack.Tests.Unit.Services
             _repoMock.Verify(r => r.CreateCommissionAsync(It.IsAny<Commission>()), Times.Once);
         }
 
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData(null)]
+        public async Task CreateCommissionAsync_SemReferencia_DeixaOBancoGerar(string? reference)
+        {
+            // Arrange
+            var employee = TestData.CreateEmployee();
+            var commission = ArrangeCriacaoValida(employee);
+            commission.Reference = reference;
+
+            // Act
+            await _service.CreateCommissionAsync(commission);
+
+            // Assert: referência nula → a sequence do banco gera (00034)
+            _repoMock.Verify(r => r.CreateCommissionAsync(It.Is<Commission>(c => c.Reference == null)), Times.Once);
+        }
+
         [Fact]
-        public async Task CreateCommissionAsync_ReferenceVazia_LancaArgumentException()
+        public async Task CreateCommissionAsync_ReferenciaInformada_MantemSemEspacos()
+        {
+            // Arrange (o desktop ainda informa a referência)
+            var employee = TestData.CreateEmployee();
+            var commission = ArrangeCriacaoValida(employee);
+            commission.Reference = "  2026-12 ";
+
+            // Act
+            await _service.CreateCommissionAsync(commission);
+
+            // Assert
+            _repoMock.Verify(r => r.CreateCommissionAsync(It.Is<Commission>(c => c.Reference == "2026-12")), Times.Once);
+        }
+
+        [Fact]
+        public async Task CreateCommissionAsync_ReferenciaMaiorQue50_LancaArgumentException()
         {
             // Arrange
             var commission = TestData.CreateCommission();
-            commission.StartDate = new DateTime(2025, 1, 1);
-            commission.EndDate = new DateTime(2025, 1, 31);
-            commission.Reference = string.Empty;
+            commission.Reference = new string('x', 51);
 
             // Act & Assert
-            await Assert.ThrowsAsync<ArgumentException>(() =>
-                _service.CreateCommissionAsync(commission));
+            var ex = await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateCommissionAsync(commission));
+            ex.ParamName.Should().Be("Reference");
+        }
+
+        private Commission ArrangeCriacaoValida(Employee employee)
+        {
+            var commission = TestData.CreateCommission(employeeId: employee.EmployeeId);
+            commission.StartDate = new DateTime(2025, 1, 1);
+            commission.EndDate = new DateTime(2025, 1, 31);
+            _employeeRepoMock.Setup(r => r.GetEmployeeByIdAsync(employee.EmployeeId)).ReturnsAsync(employee);
+            _repoMock.Setup(r => r.GetOverlappingCommissionAsync(employee.EmployeeId, commission.StartDate, commission.EndDate))
+                .ReturnsAsync((Commission?)null);
+            _saleRepoMock.Setup(r => r.GetTotalSalesByEmployeeAndPeriodAsync(employee.EmployeeId, commission.StartDate, commission.EndDate))
+                .ReturnsAsync(1000m);
+            _repoMock.Setup(r => r.CreateCommissionAsync(It.IsAny<Commission>())).ReturnsAsync(1);
+            return commission;
         }
 
         #endregion

@@ -1,5 +1,6 @@
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Services
 {
@@ -47,8 +48,10 @@ namespace StoreSyncBack.Services
             if (commission == null)
                 throw new ArgumentNullException(nameof(commission));
 
-            if (string.IsNullOrWhiteSpace(commission.Reference))
-                throw new ArgumentException("Referência é obrigatória.", nameof(commission.Reference));
+            // Sem referência → o banco gera pela sequence (CM1). O desktop ainda informa a sua.
+            commission.Reference = string.IsNullOrWhiteSpace(commission.Reference) ? null : commission.Reference.Trim();
+            if (commission.Reference?.Length > 50)
+                throw new ArgumentException("A referência deve ter no máximo 50 caracteres.", nameof(commission.Reference));
 
             if (commission.EmployeeId == Guid.Empty)
                 throw new ArgumentException("Funcionário é obrigatório.", nameof(commission.EmployeeId));
@@ -64,14 +67,16 @@ namespace StoreSyncBack.Services
 
             var overlapping = await _repo.GetOverlappingCommissionAsync(commission.EmployeeId, commission.StartDate, commission.EndDate);
             if (overlapping != null)
-                throw new InvalidOperationException(
-                    $"Já existe um comissionamento para este funcionário no período informado. Referência: {overlapping.Reference}");
+                throw new BusinessException("commission_overlap",
+                        $"Já existe um comissionamento para este funcionário no período informado. Referência: {overlapping.Reference}")
+                    .With("conflictId", overlapping.CommissionId)
+                    .With("conflictReference", overlapping.Reference);
 
             var (totalSales, commissionRate, commissionValue) = await CalculateAsync(
                 commission.EmployeeId, commission.StartDate, commission.EndDate);
 
             if (totalSales == 0)
-                throw new InvalidOperationException(
+                throw new BusinessException("commission_no_sales",
                     "Nenhuma venda encontrada para o funcionário no período informado.");
 
             commission.TotalSales = totalSales;

@@ -24,7 +24,7 @@ public partial class CommissionViewModel : ObservableObject
         Model = commission;
 
         CommissionId    = commission.CommissionId ?? Guid.Empty;
-        Reference       = commission.Reference;
+        Reference       = commission.Reference ?? string.Empty;
         EmployeeName    = commission.Employee?.Name ?? string.Empty;
         StartDate       = commission.StartDate;
         EndDate         = commission.EndDate;

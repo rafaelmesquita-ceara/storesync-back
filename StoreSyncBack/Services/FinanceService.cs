@@ -7,10 +7,12 @@ namespace StoreSyncBack.Services
     public class FinanceService : IFinanceService, IFinanceQueryService, IFinanceSettlementService
     {
         private readonly IFinanceRepository _repo;
+        private readonly IClientRepository? _clients;
 
-        public FinanceService(IFinanceRepository repo)
+        public FinanceService(IFinanceRepository repo, IClientRepository? clients = null)
         {
             _repo = repo;
+            _clients = clients;
         }
 
         public Task<PaginatedResult<Finance>> GetAllFinanceAsync(int limit = 50, int offset = 0)
@@ -47,6 +49,8 @@ namespace StoreSyncBack.Services
 
             if (finance.CreatedAt == default)
                 finance.CreatedAt = BrazilDateTime.Now;
+
+            await ValidarClienteAsync(finance);
 
             return await _repo.CreateFinanceAsync(finance);
         }
@@ -96,6 +100,10 @@ namespace StoreSyncBack.Services
             if (atual.Status != FinanceStatus.Aberto)
                 throw NaoAberto(atual, "editados");
 
+            if (finance.Type == 0)
+                finance.Type = atual.Type;
+            await ValidarClienteAsync(finance);
+
             return await _repo.UpdateFinanceAsync(finance);
         }
 
@@ -133,6 +141,7 @@ namespace StoreSyncBack.Services
                     TitleType   = FinanceTitleType.Residual,
                     Status      = FinanceStatus.Aberto,
                     ParentId    = financeId,
+                    ClientId    = finance.ClientId,
                     CreatedAt   = BrazilDateTime.Now
                 };
 
@@ -206,15 +215,53 @@ namespace StoreSyncBack.Services
                 Status = total ? FinanceStatus.Liquidado : FinanceStatus.LiquidadoParcialmente,
                 ValorLiquidado = settledAmount,
                 ValorResidual = total ? 0m : residual,
-                ReferenciaResidual = total ? null : ReferenciaResidual(finance),
+                ReferenciaResidual = total ? null : await ReferenciaResidualAsync(finance),
                 Descricao = total
                     ? $"Liquidar {Formatacao.Reais(settledAmount)}"
                     : $"Liquidar {Formatacao.Reais(settledAmount)} e gerar residual de {Formatacao.Reais(residual)}"
             });
         }
 
-        /// <summary>FN4 (decisão pendente): hoje "Residual de {ref}"; o design propõe "{ref}-R1".</summary>
-        private static string ReferenciaResidual(Finance original) => $"Residual de {original.Reference}";
+        private const int ReferenciaMax = 100;
+
+        /// <summary>
+        /// Residual recebe "{ref do original}-R{n}": NF 8790 → NF 8790-R1 → NF 8790-R2.
+        /// n = residuais já existentes na cadeia + 1. Corta a base para caber em VARCHAR(100).
+        /// </summary>
+        private async Task<string> ReferenciaResidualAsync(Finance finance)
+        {
+            var baseRef = finance.Reference ?? string.Empty;
+            var n = 1;
+            if (finance.TitleType == FinanceTitleType.Residual)
+            {
+                var cadeia = (await _repo.GetChainAsync(finance.FinanceId)).ToList();
+                var original = cadeia.FirstOrDefault(f => f.TitleType != FinanceTitleType.Residual);
+                if (original != null)
+                    baseRef = original.Reference ?? string.Empty;
+                n = cadeia.Count(f => f.TitleType == FinanceTitleType.Residual) + 1;
+            }
+
+            var sufixo = $"-R{n}";
+            baseRef = baseRef.Trim();
+            if (baseRef.Length + sufixo.Length > ReferenciaMax)
+                baseRef = baseRef[..(ReferenciaMax - sufixo.Length)].TrimEnd();
+            return baseRef + sufixo;
+        }
+
+        /// <summary>Cliente só em conta a receber, e precisa existir. Guid.Empty = sem cliente.</summary>
+        private async Task ValidarClienteAsync(Finance finance)
+        {
+            if (finance.ClientId == Guid.Empty)
+                finance.ClientId = null;
+            if (finance.ClientId == null)
+                return;
+
+            if (finance.Type != FinanceType.Receber)
+                throw new ArgumentException("Só contas a receber têm cliente.", "clientId");
+
+            if (_clients != null && await _clients.GetClientByIdAsync(finance.ClientId.Value) == null)
+                throw new ArgumentException("Cliente não encontrado.", "clientId");
+        }
 
         private static BusinessException NaoAberto(Finance finance, string acao) =>
             new BusinessException("finance_not_open", $"Só títulos em aberto podem ser {acao}.")

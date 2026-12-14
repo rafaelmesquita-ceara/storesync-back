@@ -6,7 +6,7 @@
 
 ## Endpoints
 
-`GET/POST /api/clients` · `GET/PUT/DELETE /api/clients/{id}` · `GET /api/clients?limit=&offset=`
+`GET/POST /api/clients` · `GET/PUT/DELETE /api/clients/{id}` · `GET /api/clients?search=&status=&paraVenda=&limit=&offset=` · `GET /api/clients/{id}/summary`
 
 ## Regras
 
@@ -15,6 +15,8 @@
 - `UpdatedAt` atualizado automaticamente; exclusão física
 - Vínculo com `sale.client_id` opcional; `ON DELETE SET NULL`
 - Sem validação de formato CPF/CNPJ no backend (só unicidade)
+- Status: **Inativo** some da busca do PDV (`paraVenda=true`), mas mantém o histórico e pode ser reativado; **Bloqueado** aparece (o app avisa) e a venda é recusada (409 `client_blocked`)
+- Resumo: total comprado, compras, ticket médio, última compra e `aReceber` (soma das contas a receber em aberto vinculadas ao cliente; contas antigas sem cliente não entram)
 
 ## Frontend
 

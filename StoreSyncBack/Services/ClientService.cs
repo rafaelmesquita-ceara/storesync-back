@@ -72,7 +72,6 @@ namespace StoreSyncBack.Services
 
             var resumo = await _repo.GetPurchaseSummaryAsync(clientId);
             resumo.TicketMedio = resumo.Compras == 0 ? 0m : Math.Round(resumo.TotalComprado / resumo.Compras, 2);
-            resumo.AReceber = null; // K6: financeiro ainda não tem vínculo com cliente
             return resumo;
         }
 

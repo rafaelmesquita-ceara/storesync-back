@@ -374,18 +374,18 @@ namespace StoreSyncBack.Tests.Unit.Services
         #region Cliente: resumo
 
         [Fact]
-        public async Task GetClientSummaryAsync_ClienteExiste_RetornaResumoSemAReceber()
+        public async Task GetClientSummaryAsync_ClienteExiste_RetornaResumoComAReceber()
         {
             var repo = new Mock<IClientRepository>();
             var cliente = TestData.CreateClient();
             repo.Setup(r => r.GetClientByIdAsync(cliente.ClientId)).ReturnsAsync(cliente);
-            repo.Setup(r => r.GetPurchaseSummaryAsync(cliente.ClientId)).ReturnsAsync(new ClientSummary { TotalComprado = 2340.5m, Compras = 11 });
+            repo.Setup(r => r.GetPurchaseSummaryAsync(cliente.ClientId)).ReturnsAsync(new ClientSummary { TotalComprado = 2340.5m, Compras = 11, AReceber = 180m });
 
             var result = await new ClientService(repo.Object).GetClientSummaryAsync(cliente.ClientId);
 
             result.Compras.Should().Be(11);
             result.TicketMedio.Should().Be(212.77m);
-            result.AReceber.Should().BeNull();
+            result.AReceber.Should().Be(180m); // contas a receber em aberto do cliente (decisão K6)
         }
 
         [Fact]

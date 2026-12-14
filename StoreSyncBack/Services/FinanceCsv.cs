@@ -13,7 +13,7 @@ namespace StoreSyncBack.Services
         private static readonly CultureInfo PtBr = Formatacao.Cultura;
 
         private const string Cabecalho =
-            "Referência;Descrição;Tipo;Situação;Título;Vencimento;Valor;Valor liquidado;Liquidado em;Observação";
+            "Referência;Descrição;Cliente;Tipo;Situação;Título;Vencimento;Valor;Valor liquidado;Liquidado em;Observação";
 
         public static string Gerar(IEnumerable<Finance> titulos)
         {
@@ -25,6 +25,7 @@ namespace StoreSyncBack.Services
                 sb.AppendJoin(';',
                     Campo(f.Reference),
                     Campo(f.Description),
+                    Campo(f.ClientName),
                     f.Type == FinanceType.Receber ? "A receber" : "A pagar",
                     Situacao(f.Status),
                     f.TitleType == FinanceTitleType.Residual ? "Residual" : "Original",

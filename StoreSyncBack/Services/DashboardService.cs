@@ -24,20 +24,25 @@ namespace StoreSyncBack.Services
         private readonly ISaleRepository _sales;
         private readonly IUserRepository _users;
         private readonly IEmployeeRepository _employees;
-        private readonly int _limiteBaixo;
+        private readonly int _limitePadrao;
+        private readonly ISettingsService? _settings;
 
         /// <summary>Hora atual (America/Sao_Paulo); substituível nos testes.</summary>
         public Func<DateTime> Relogio { get; set; } = () => BrazilDateTime.Now;
 
         public DashboardService(IDashboardRepository repo, ISaleRepository sales, IUserRepository users,
-            IEmployeeRepository employees, IOptions<EstoqueSettings>? estoque = null)
+            IEmployeeRepository employees, IOptions<EstoqueSettings>? estoque = null, ISettingsService? settings = null)
         {
             _repo = repo;
             _sales = sales;
             _users = users;
             _employees = employees;
-            _limiteBaixo = Math.Max(0, estoque?.Value?.LimiteBaixo ?? 3);
+            _limitePadrao = Math.Max(0, estoque?.Value?.LimiteBaixo ?? 3);
+            _settings = settings;
         }
+
+        private async Task<StoreSettings> ConfiguracoesAsync() =>
+            _settings == null ? new StoreSettings { EstoqueLimiteBaixo = _limitePadrao } : await _settings.GetAsync();
 
         #region Período e variação
 
@@ -222,13 +227,14 @@ namespace StoreSyncBack.Services
 
         private async Task MontarEstoqueAsync(DashboardResult r, PeriodoDash p)
         {
-            var e = await _repo.GetStockAsync(_limiteBaixo);
+            var limite = (await ConfiguracoesAsync()).EstoqueLimiteBaixo;
+            var e = await _repo.GetStockAsync(limite);
 
             r.Kpis.Add(Simples("produtos", "Produtos ativos", e.Produtos, false,
                 e.Categorias == 1 ? "em 1 categoria" : $"em {e.Categorias} categorias"));
             r.Kpis.Add(Simples("semEstoque", "Sem estoque", e.Zerados, false, "não pode vender", e.Zerados > 0 ? "danger" : null));
             r.Kpis.Add(Simples("estoqueBaixo", "Estoque baixo", e.Baixos, false,
-                $"{_limiteBaixo} un. ou menos", e.Baixos > 0 ? "warning" : null));
+                e.ComMinimoProprio > 0 ? "no mínimo ou abaixo" : $"{limite} un. ou menos", e.Baixos > 0 ? "warning" : null));
             r.Kpis.Add(Simples("valorEmEstoque", "Valor em estoque", e.ValorEmEstoque, true, "a preço de venda"));
 
             r.Chart = new DashboardChart
@@ -239,7 +245,7 @@ namespace StoreSyncBack.Services
             };
 
             r.List.Title = "Repor primeiro";
-            r.List.Items.AddRange((await _repo.GetRestockAsync(_limiteBaixo, p.From, p.To, TamanhoLista)).Select(Repor));
+            r.List.Items.AddRange((await _repo.GetRestockAsync(limite, p.From, p.To, TamanhoLista)).Select(Repor));
         }
 
         private const int MaxBarras = 5;
@@ -362,6 +368,7 @@ namespace StoreSyncBack.Services
             var hoje = agora.Date;
             var result = new InicioResult();
             var user = await _users.GetUserByIdAsync(userId);
+            var config = await ConfiguracoesAsync();
 
             // Valores sensíveis da loja só para quem vê o financeiro (design: "Sem permissão").
             if (acesso.Nivel(AccessModules.Financeiro) >= AccessLevel.Ver && acesso.Nivel(AccessModules.Vendas) >= AccessLevel.Ver)
@@ -376,6 +383,7 @@ namespace StoreSyncBack.Services
                 result.Loja = new InicioLoja
                 {
                     VendasHoje = hojeT.Total,
+                    Meta = config.MetaDiariaLoja,
                     VendasOntemMesmoHorario = ontem.Total,
                     DeltaPercent = Variacao(hojeT.Total, ontem.Total),
                     Vendas = hojeT.Count,
@@ -407,6 +415,7 @@ namespace StoreSyncBack.Services
                         Nome = emp.Name,
                         VendasHoje = meuHoje.Count,
                         TotalHoje = meuHoje.Total,
+                        Meta = emp.DailyGoal,
                         VendasMes = meuMes.Total,
                         ComissaoTaxa = emp.CommissionRate,
                         ComissaoPrevia = Math.Round(meuMes.Total * emp.CommissionRate / 100m, 2, MidpointRounding.AwayFromZero),
@@ -414,7 +423,7 @@ namespace StoreSyncBack.Services
                     };
 
                     if (acesso.Nivel(AccessModules.Cadastros) >= AccessLevel.Ver)
-                        vendedor.AcabandoNoEstoque = (await _repo.GetRestockAsync(_limiteBaixo, hoje.AddDays(-30), agora, TamanhoLista))
+                        vendedor.AcabandoNoEstoque = (await _repo.GetRestockAsync(config.EstoqueLimiteBaixo, hoje.AddDays(-30), agora, TamanhoLista))
                             .Select(x => new DashboardListItem
                             {
                                 Id = x.Id, Title = x.Nome, Value = x.Estoque,

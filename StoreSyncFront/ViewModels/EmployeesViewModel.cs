@@ -100,6 +100,8 @@ public partial class EmployeesViewModel : ObservableValidator
         _allEmployees = Employees.ToList();
     }
 
+    private decimal? _dailyGoal;
+
     [RelayCommand]
     private async Task AddEmployee()
     {
@@ -115,7 +117,9 @@ public partial class EmployeesViewModel : ObservableValidator
             Name = Name,
             Cpf = Cpf,
             Role = SelectedRole,
-            CommissionRate = rate
+            CommissionRate = rate,
+            // Meta diária é editada no app; o desktop só preserva o valor ao salvar
+            DailyGoal = _dailyGoal
         };
 
         if (EmployeeId != Guid.Empty)
@@ -144,6 +148,7 @@ public partial class EmployeesViewModel : ObservableValidator
         Cpf = emp.Cpf ?? string.Empty;
         CommissionRate = emp.CommissionRate.ToString(CultureInfo.CurrentCulture);
         SelectedRole = emp.Role;
+        _dailyGoal = emp.DailyGoal;
         IsEdit = true;
     }
 
@@ -164,6 +169,7 @@ public partial class EmployeesViewModel : ObservableValidator
         Cpf = string.Empty;
         CommissionRate = string.Empty;
         SelectedRole = null;
+        _dailyGoal = null;
     }
 
     [RelayCommand]

@@ -17,11 +17,14 @@ namespace StoreSyncBack.Tests.Unit.Services
         private readonly Mock<ISaleRepository> _sales = new();
         private readonly Mock<IUserRepository> _users = new();
         private readonly Mock<IEmployeeRepository> _employees = new();
+        private readonly Mock<ISettingsService> _settings = new();
         private readonly DashboardService _service;
 
         public DashboardServiceTests()
         {
-            _service = new DashboardService(_repo.Object, _sales.Object, _users.Object, _employees.Object) { Relogio = () => Agora };
+            _settings.Setup(s => s.GetAsync()).ReturnsAsync(new StoreSettings { EstoqueLimiteBaixo = 3 });
+            _settings.Setup(s => s.GetLimiteBaixoAsync()).ReturnsAsync(3);
+            _service = new DashboardService(_repo.Object, _sales.Object, _users.Object, _employees.Object, null, _settings.Object) { Relogio = () => Agora };
             _repo.Setup(r => r.GetSalesTotalsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<Guid?>())).ReturnsAsync(new DashSalesTotals());
             _repo.Setup(r => r.GetSalesSeriesAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<string>())).ReturnsAsync(Array.Empty<DashPoint>());
             _repo.Setup(r => r.GetSettledSeriesAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<string>())).ReturnsAsync(Array.Empty<DashPoint>());
@@ -300,9 +303,36 @@ namespace StoreSyncBack.Tests.Unit.Services
             r.List.Items[1].ValueText.Should().Be("R$ 2.400,00");
         }
 
+        [Fact]
+        public async Task GetAbaAsync_EstoqueComMinimoProprio_LegendaFalaDoMinimo()
+        {
+            _repo.Setup(r => r.GetStockAsync(3)).ReturnsAsync(new DashStock { Baixos = 2, ComMinimoProprio = 4 });
+
+            var r = await _service.GetAbaAsync("estoque", "mes", Acesso());
+
+            Kpi(r, "estoqueBaixo").Caption.Should().Be("no mínimo ou abaixo");
+        }
+
         #endregion
 
         #region Início
+
+        [Fact]
+        public async Task GetInicioAsync_MetasDaLojaEDoVendedor()
+        {
+            var emp = TestData.CreateEmployee();
+            emp.DailyGoal = 2000m;
+            var user = TestData.CreateUser("marcos");
+            user.EmployeeId = emp.EmployeeId;
+            _users.Setup(r => r.GetUserByIdAsync(user.UserId)).ReturnsAsync(user);
+            _employees.Setup(r => r.GetEmployeeByIdAsync(emp.EmployeeId)).ReturnsAsync(emp);
+            _settings.Setup(s => s.GetAsync()).ReturnsAsync(new StoreSettings { MetaDiariaLoja = 5000m, EstoqueLimiteBaixo = 3 });
+
+            var r = await _service.GetInicioAsync(user.UserId, Acesso());
+
+            r.Loja!.Meta.Should().Be(5000m);
+            r.Vendedor!.Meta.Should().Be(2000m);
+        }
 
         [Fact]
         public async Task GetInicioAsync_ComFinanceiro_BlocoDaLoja()

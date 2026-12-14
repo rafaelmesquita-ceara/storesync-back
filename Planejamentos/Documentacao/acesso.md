@@ -36,6 +36,8 @@ O papel do **funcionário** (`employee.role`) é só a função na loja; não d�
 | POST | `/api/users/{id}/reset-password` — `{ newPassword }` | Dono |
 | GET | `/api/profiles` | Usuários: Ver |
 | PUT | `/api/profiles/{id}` — `{ permissions: { modulo: nivel } }` | Dono |
+| GET | `/api/settings` — `{ metaDiariaLoja, estoqueLimiteBaixo }` | Autenticado |
+| PUT | `/api/settings` — meta nula ou 0 = sem meta; limite de 0 a 100.000 | Dono |
 
 Os demais controllers declaram o módulo com `[Modulo(...)]`: GET/HEAD exigem **Ver**, os outros métodos **Tudo**. Exceção: `GET /api/caixa/aberto` pede só Vendas (o PDV precisa saber). A busca global omite produtos/clientes sem Cadastros e vendas sem Vendas.
 

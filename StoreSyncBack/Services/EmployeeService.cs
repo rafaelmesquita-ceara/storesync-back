@@ -44,6 +44,9 @@ namespace StoreSyncBack.Services
             if (employee.CommissionRate < 0)
                 throw new ArgumentException("CommissionRate não pode ser negativo.", nameof(employee.CommissionRate));
 
+            if (employee.DailyGoal < 0)
+                throw new ArgumentException("A meta diária não pode ser negativa.", "dailyGoal");
+
             await GarantirCpfUnicoAsync(employee, null);
 
             if (employee.EmployeeId == Guid.Empty)
@@ -68,6 +71,9 @@ namespace StoreSyncBack.Services
 
             if (employee.CommissionRate < 0)
                 throw new ArgumentException("CommissionRate não pode ser negativo.", nameof(employee.CommissionRate));
+
+            if (employee.DailyGoal < 0)
+                throw new ArgumentException("A meta diária não pode ser negativa.", "dailyGoal");
 
             await GarantirCpfUnicoAsync(employee, employee.EmployeeId);
 

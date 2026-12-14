@@ -102,7 +102,7 @@ public class InicioLoja
     public decimal VendasHoje { get; set; }
     public decimal VendasOntemMesmoHorario { get; set; }
     public decimal? DeltaPercent { get; set; }
-    /// <summary>Meta do dia: nula até existir cadastro de metas (D3).</summary>
+    /// <summary>Meta diária da loja (Configurações); nula = sem meta.</summary>
     public decimal? Meta { get; set; }
     public int Vendas { get; set; }
     public decimal TicketMedio { get; set; }
@@ -122,7 +122,7 @@ public class InicioVendedor
     public string? Nome { get; set; }
     public int VendasHoje { get; set; }
     public decimal TotalHoje { get; set; }
-    /// <summary>Meta do dia do vendedor: nula até existir cadastro de metas (D3).</summary>
+    /// <summary>Meta diária do vendedor (cadastro do funcionário); nula = sem meta.</summary>
     public decimal? Meta { get; set; }
     public decimal VendasMes { get; set; }
     public decimal ComissaoTaxa { get; set; }
@@ -162,6 +162,8 @@ public class DashRanking
 public class DashStock
 {
     public int Produtos { get; set; }
+    /// <summary>Produtos com estoque mínimo próprio (o resto usa o padrão da loja).</summary>
+    public int ComMinimoProprio { get; set; }
     public int Categorias { get; set; }
     public int Zerados { get; set; }
     public int Baixos { get; set; }

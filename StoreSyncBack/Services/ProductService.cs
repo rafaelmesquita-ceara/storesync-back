@@ -8,37 +8,44 @@ namespace StoreSyncBack.Services
     /// <summary>Seção "Estoque" do appsettings.</summary>
     public class EstoqueSettings
     {
-        /// <summary>Estoque "baixo" = de 1 até este valor. Padrão 3 (decisão pendente: global × por produto).</summary>
+        /// <summary>Padrão do estoque "baixo" (1 até este valor) enquanto o Dono não define outro em Configurações.</summary>
         public int LimiteBaixo { get; set; } = 3;
     }
 
     public class ProductService : IProductService, IProductQueryService, IProductStockService
     {
         private readonly IProductRepository _repo;
-        private readonly int _limiteBaixo;
+        private readonly int _limitePadrao;
+        private readonly ISettingsService? _settings;
 
-        public ProductService(IProductRepository repo, IOptions<EstoqueSettings>? estoque = null)
+        public ProductService(IProductRepository repo, IOptions<EstoqueSettings>? estoque = null, ISettingsService? settings = null)
         {
             _repo = repo;
-            _limiteBaixo = Math.Max(0, estoque?.Value?.LimiteBaixo ?? 3);
+            _limitePadrao = Math.Max(0, estoque?.Value?.LimiteBaixo ?? 3);
+            _settings = settings;
         }
+
+        /// <summary>Limite global (Configurações); o produto com estoque mínimo próprio usa o dele.</summary>
+        private async Task<int> LimiteBaixoAsync() =>
+            _settings == null ? _limitePadrao : await _settings.GetLimiteBaixoAsync();
 
         public Task<PaginatedResult<Product>> GetAllProductsAsync(int limit = 50, int offset = 0)
         {
             return _repo.GetAllProductsAsync(limit, offset);
         }
 
-        public Task<PaginatedResult<Product>> SearchProductsAsync(ProductFilter filter, int limit = 50, int offset = 0)
+        public async Task<PaginatedResult<Product>> SearchProductsAsync(ProductFilter filter, int limit = 50, int offset = 0)
         {
             NormalizarFiltro(filter);
-            return _repo.SearchProductsAsync(filter, _limiteBaixo, limit, offset);
+            return await _repo.SearchProductsAsync(filter, await LimiteBaixoAsync(), limit, offset);
         }
 
         public async Task<ProductSummary> GetProductSummaryAsync(ProductFilter filter)
         {
             NormalizarFiltro(filter);
-            var resumo = await _repo.GetProductSummaryAsync(filter, _limiteBaixo);
-            resumo.LimiteBaixo = _limiteBaixo;
+            var limite = await LimiteBaixoAsync();
+            var resumo = await _repo.GetProductSummaryAsync(filter, limite);
+            resumo.LimiteBaixo = limite;
             return resumo;
         }
 
@@ -195,6 +202,9 @@ namespace StoreSyncBack.Services
 
             if (product.StockQuantity < 0)
                 throw new ArgumentException("StockQuantity não pode ser negativo.", nameof(product.StockQuantity));
+
+            if (product.MinStock < 0)
+                throw new ArgumentException("O estoque mínimo não pode ser negativo.", "minStock");
         }
 
         private async Task GarantirCodigoUnicoAsync(string? reference, Guid? productId)

@@ -123,7 +123,7 @@ O resto (prévia, conflito de período com referência, bloqueio sem vendas, sem
    - C3: sangria acima do esperado em dinheiro → 409 `insufficient_cash` (extensão `available`)
    - C4: descrição obrigatória → 400 no campo `descricao`. C5: `observacao` no fechamento (opcional; o desktop segue sem)
    - V2: Pix/cartão acima do restante → 409 `change_without_cash`; troco maior que o pago em dinheiro também
-   - V4: cliente Bloqueado → 409 `client_blocked`; Inativo continua permitido (premissa, ver decisões)
+   - V4: cliente Bloqueado → 409 `client_blocked`; Inativo continua permitido (confirmado na etapa 9: só some da busca)
    - V5: finalizar venda já finalizada responde sucesso
    - K7: `GET /api/PaymentMethods?includeInactive=true`; exclusão física, 409 `payment_method_in_use`
      se já usada (aí desativa); forma inativa recusada no pagamento (`payment_method_inactive`)
@@ -151,7 +151,7 @@ O resto (prévia, conflito de período com referência, bloqueio sem vendas, sem
    - `GET /api/search?q=&types=products,clients,sales&limit=5` (mín. 2 caracteres; máx. 20 por tipo)
    - Filtro inválido → 400 com `field` (`sort`, `status`, `from`, `prazo`, `estoque`, `types`...)
    - Validado na API real: 41 checagens da etapa 3 + etapas 1 e 2 OK
-4. ✅ **Cadastros** (mesma branch, 2026-12-14): K2, K3, K4, K5 (migration 013). K6 aguarda decisão; K7/K8 saíram na etapa 2
+4. ✅ **Cadastros** (mesma branch, 2026-12-14): K2, K3, K4, K5 (migration 013). K6 decidido na etapa 9; K7/K8 saíram na etapa 2
    - K3: tabela `stock_movement` (histórico com estoque antes/depois). `POST /api/products/{id}/stock-adjustments`
      (`tipo` entrada|saida|definir, `quantidade`, `motivo` obrigatório, `observacao`) → 409 `negative_stock`
      (extensão `available`) se ficaria negativo; aplica travando a linha do produto.
@@ -165,10 +165,10 @@ O resto (prévia, conflito de período com referência, bloqueio sem vendas, sem
      clients (cpfCnpj ou email), employees (cpf), users (login), todos com `excludeId`
    - K2: funcionário com vendas → 409 `employee_has_sales` (ou `employee_has_commissions`) com `salesCount`,
      `userId` e `userLogin` para o app oferecer tirar o acesso
-   - K5: `GET /api/clients/{id}/summary` (totalComprado, compras, ticketMedio, ultimaCompra; `aReceber` nulo
+   - K5: `GET /api/clients/{id}/summary` (totalComprado, compras, ticketMedio, ultimaCompra; `aReceber`, nulo
      até K6). A lista de vendas passou a trazer `itemsCount` e `paymentMethodsLabel` ("Pix + Dinheiro")
    - Validado na API real: 35 checagens da etapa 4 + etapas 1–3 OK
-5. ✅ **Financeiro** (mesma branch, 2026-12-14): FN2, FN3, FN5 — FN4 aguarda decisão
+5. ✅ **Financeiro** (mesma branch, 2026-12-14): FN2, FN3, FN5 — FN4 decidido na etapa 9
    - FN3: editar, excluir ou liquidar título que não está Aberto → 409 `finance_not_open` (com `status`).
      Antes era possível liquidar duas vezes o mesmo título (bug). Cancelar liquidação de título aberto →
      409 `finance_not_settled`; com residual vinculado → 409 `finance_has_residual` com `residualId` e
@@ -180,7 +180,7 @@ O resto (prévia, conflito de período com referência, bloqueio sem vendas, sem
      `GET /api/finance/export?format=csv|pdf` (mesmos filtros; CSV com BOM e `;` para o Excel pt-BR,
      proteção contra fórmula; PDF A4 paisagem). Acima de 10.000 títulos → 409 `export_too_large`
    - FN5: controllers do financeiro sem try/catch; o desktop passa a receber 409 (antes 400) nessas regras
-   - FN4: mantido `Residual de {ref}`; trocar para `{ref}-R1` é uma linha (`FinanceService.ReferenciaResidual`)
+   - FN4: decidido na etapa 9 (`{ref}-R1`)
    - Validado na API real: 24 checagens da etapa 5 + etapas 1–4 OK
 6. ✅ **Comissões** (mesma branch, 2026-12-14): CM1 (migration 014)
    - Sem `reference` no POST, o banco gera em sequência (`00001`, `00002`…) e devolve no corpo do 201.
@@ -206,22 +206,30 @@ O resto (prévia, conflito de período com referência, bloqueio sem vendas, sem
    - Desktop: funcionários passam a ser editáveis por quem tem Tudo em Cadastros (antes só admin); a
      opção "admin" do papel do funcionário não dá mais acesso; criar usuário pelo desktop gera Gerente
    - Validado na API real: 48 checagens da etapa 7 + etapas 1–6 OK
-8. ✅ **Dashboards** (mesma branch, 2026-12-14): D1, D2 — D3 (metas) aguarda decisão
+8. ✅ **Dashboards** (mesma branch, 2026-12-14): D1, D2 — D3 (metas) decidido na etapa 9
    - D1: `GET /api/dashboard/inicio`: bloco da loja só para quem vê o Financeiro (vendas de hoje × ontem
      no mesmo horário, ticket, itens, a receber hoje, a pagar vencido com dias, últimas vendas) e bloco do
      vendedor para quem tem funcionário (minhas vendas, prévia da comissão do mês, vendas abertas, acabando)
    - D2: `GET /api/dashboard/{geral|vendas|estoque|financeiro}?periodo=hoje|7d|mes|ano`: 4 indicadores
      (valor cru + texto pt-BR + variação vs. o mesmo trecho do período anterior + `goodWhen`), 1 gráfico e
      1 lista, como no design. Exige Dashboards: Ver; a aba financeiro e o "saldo previsto" exigem Financeiro
-   - D3: `meta` vem nula até haver cadastro de metas
+   - D3: resolvido na etapa 9
    - Achado: a fixture de testes gerava senha aleatória que às vezes não passava na política da etapa 7
      (teste intermitente); corrigida
    - Validado na API real: 31 checagens da etapa 8 + etapas 1–7 OK
 
+9. ✅ **Decisões de produto** (mesma branch, 2026-12-14): FN4, V4, K6, D3, K10 (migration 016)
+   - FN4: residual = `{ref do original}-R{n}` (NF 8790-R1, depois -R2); residuais antigos mantêm o texto
+   - V4: Inativo some da busca do PDV (`GET /api/clients?paraVenda=true`), mantém histórico e pode ser
+     reativado; Bloqueado aparece com aviso e a venda é recusada (409 `client_blocked`)
+   - K6: `finance.client_id` opcional (só a receber; o residual herda). Resumo do cliente traz `aReceber`;
+     filtro `clientId` no financeiro e na exportação; coluna Cliente no CSV. Contas antigas ficam sem cliente
+   - D3: meta diária da loja em `/api/settings` (só o Dono altera) e meta por vendedor (`employee.dailyGoal`),
+     iguais todos os dias; o Início traz as duas
+   - K10: `product.minStock` opcional; sem ele vale o padrão da loja (`estoqueLimiteBaixo` em `/api/settings`, 3)
+   - Desktop: não edita meta, mínimo nem cliente do título, mas preserva os valores ao salvar
+   - Validado na API real: 31 checagens da etapa 9 + etapas 1–8 OK
+
 ## Decisões de produto pendentes
 
-- Formato da referência do residual (`-R1` × atual)
-- Significado de Inativo × Bloqueado para clientes (V4)
-- "A receber" por cliente: vincular `finance` ao cliente ou tirar o card
-- Metas: onde se configuram (falta tela) ou se saem da v1
-- Estoque baixo: limite global ou por produto
+Nenhuma. Todas foram fechadas na etapa 9.

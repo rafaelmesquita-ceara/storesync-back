@@ -34,6 +34,7 @@ namespace StoreSyncBack.Repositories
                     e.cpf AS Cpf,
                     e.role AS Role,
                     e.commission_rate AS CommissionRate,
+                    e.daily_goal AS DailyGoal,
                     e.created_at AS CreatedAt
                 FROM employee e
                 {f.Where}
@@ -58,6 +59,7 @@ namespace StoreSyncBack.Repositories
                     cpf AS Cpf,
                     role AS Role,
                     commission_rate AS CommissionRate,
+                    daily_goal AS DailyGoal,
                     created_at AS CreatedAt
                 FROM employee
                 WHERE employee_id = @Id;
@@ -74,8 +76,8 @@ namespace StoreSyncBack.Repositories
                 employee.CreatedAt = BrazilDateTime.Now;
 
             var sql = @"
-                INSERT INTO employee (employee_id, name, cpf, role, commission_rate, created_at)
-                VALUES (@EmployeeId, @Name, @Cpf, @Role, @CommissionRate, @CreatedAt);
+                INSERT INTO employee (employee_id, name, cpf, role, commission_rate, daily_goal, created_at)
+                VALUES (@EmployeeId, @Name, @Cpf, @Role, @CommissionRate, @DailyGoal, @CreatedAt);
             ";
             var affected = await _db.ExecuteAsync(sql, employee);
             return affected;
@@ -89,7 +91,8 @@ namespace StoreSyncBack.Repositories
                     name = @Name,
                     cpf = @Cpf,
                     role = @Role,
-                    commission_rate = @CommissionRate
+                    commission_rate = @CommissionRate,
+                    daily_goal = @DailyGoal
                 WHERE employee_id = @EmployeeId;
             ";
             var affected = await _db.ExecuteAsync(sql, new
@@ -98,6 +101,7 @@ namespace StoreSyncBack.Repositories
                 employee.Cpf,
                 employee.Role,
                 employee.CommissionRate,
+                employee.DailyGoal,
                 employee.EmployeeId
             });
             return affected;

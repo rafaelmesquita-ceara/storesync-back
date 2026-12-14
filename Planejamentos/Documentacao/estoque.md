@@ -22,5 +22,6 @@
 - Ajuste rápido exige motivo; "definir" igual ao atual é recusado
 - Toda mudança gera movimento: venda (ao finalizar), cancelamento de venda finalizada, ajuste, estoque inicial no cadastro e PUT com estoque diferente (desktop)
 - O UPDATE do produto não grava estoque diretamente; a mudança passa pelo movimento, com a linha do produto travada
-- Estoque baixo = 1 até `Estoque:LimiteBaixo` (padrão 3); zerado = ≤ 0
+- Estoque baixo = 1 até o mínimo do produto (`MinStock`); sem mínimo próprio, usa o padrão da loja (`GET/PUT /api/settings` → `estoqueLimiteBaixo`; sem valor salvo, `Estoque:LimiteBaixo`, 3). `MinStock = 0` desliga o aviso; negativo → 400 `minStock`. Zerado = ≤ 0
+- O desktop não edita o mínimo, só o preserva ao salvar
 - Não deleta categoria com produtos vinculados (409 `category_in_use`)

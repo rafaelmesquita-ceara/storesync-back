@@ -81,7 +81,8 @@ namespace StoreSyncBack.Repositories
                 SELECT COUNT(*)::int                                                              AS Produtos,
                        COUNT(DISTINCT category_id)::int                                           AS Categorias,
                        COUNT(*) FILTER (WHERE stock_quantity <= 0)::int                           AS Zerados,
-                       COUNT(*) FILTER (WHERE stock_quantity > 0 AND stock_quantity <= @Limite)::int AS Baixos,
+                       COUNT(*) FILTER (WHERE stock_quantity > 0 AND stock_quantity <= COALESCE(min_stock, @Limite))::int AS Baixos,
+                       COUNT(*) FILTER (WHERE min_stock IS NOT NULL)::int                         AS ComMinimoProprio,
                        COALESCE(SUM(price * stock_quantity) FILTER (WHERE stock_quantity > 0), 0) AS ValorEmEstoque
                 FROM product;", new { Limite = limiteBaixo });
 
@@ -108,7 +109,7 @@ namespace StoreSyncBack.Repositories
                     WHERE s.status = {SaleStatus.Finalizada} AND s.sale_date >= @From AND s.sale_date < @To
                     GROUP BY i.product_id
                 ) v ON v.product_id = p.product_id
-                WHERE p.stock_quantity <= @Limite
+                WHERE p.stock_quantity <= COALESCE(p.min_stock, @Limite)
                 ORDER BY (p.stock_quantity <= 0) DESC, COALESCE(v.qtd, 0) DESC, p.stock_quantity, p.name
                 LIMIT @Max;", new { Limite = limiteBaixo, From = from, To = to, Max = limit });
 

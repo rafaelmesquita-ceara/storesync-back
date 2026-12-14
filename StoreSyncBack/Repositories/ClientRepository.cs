@@ -30,6 +30,8 @@ namespace StoreSyncBack.Repositories
                 new[] { "name", "reference", "email" },
                 new[] { "cpf_cnpj", "phone" });
             if (filter.Status.HasValue) f.E("status = @Status", "Status", filter.Status.Value);
+            // PDV: inativo some da busca; bloqueado aparece (com aviso) e a venda é recusada
+            if (filter.ParaVenda == true) f.E($"status <> {ClientStatus.Inativo}");
 
             var totalCount = await _db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM client {f.Where};", f.Params);
 
@@ -189,7 +191,10 @@ namespace StoreSyncBack.Repositories
             _db.QuerySingleAsync<ClientSummary>($@"
                 SELECT COALESCE(SUM(total_amount), 0) AS TotalComprado,
                        COUNT(*)::int AS Compras,
-                       MAX(sale_date) AS UltimaCompra
+                       MAX(sale_date) AS UltimaCompra,
+                       (SELECT COALESCE(SUM(amount), 0) FROM finance
+                         WHERE client_id = @Id AND type = {FinanceType.Receber}
+                           AND status = {FinanceStatus.Aberto}) AS AReceber
                 FROM sale
                 WHERE client_id = @Id AND status = {SaleStatus.Finalizada};", new { Id = clientId });
     }

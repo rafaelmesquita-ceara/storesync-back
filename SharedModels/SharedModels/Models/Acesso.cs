@@ -94,3 +94,12 @@ public static class SenhaPolitica
         return null;
     }
 }
+
+/// <summary>Configurações da loja (só o Dono altera).</summary>
+public class StoreSettings
+{
+    /// <summary>Meta de vendas da loja por dia (R$); nula = sem meta.</summary>
+    public decimal? MetaDiariaLoja { get; set; }
+    /// <summary>Estoque baixo padrão: de 1 até este valor, para produtos sem mínimo próprio.</summary>
+    public int EstoqueLimiteBaixo { get; set; }
+}

@@ -6,5 +6,7 @@ public class Employee
     public string? Cpf { get; set; }
     public string? Role { get; set; }
     public decimal CommissionRate { get; set; }
+    /// <summary>Meta de vendas por dia (R$); nula = sem meta.</summary>
+    public decimal? DailyGoal { get; set; }
     public DateTime CreatedAt { get; set; }
 }

@@ -40,7 +40,7 @@ namespace StoreSyncBack.Repositories
         {
             var f = FiltroBase(filter);
             if (filter.Estoque == EstoqueFiltro.Baixo)
-                f.E("p.stock_quantity > 0").E("p.stock_quantity <= @LimiteBaixo", "LimiteBaixo", limiteBaixo);
+                f.E("p.stock_quantity > 0").E("p.stock_quantity <= COALESCE(p.min_stock, @LimiteBaixo)", "LimiteBaixo", limiteBaixo);
             else if (filter.Estoque == EstoqueFiltro.Zerado)
                 f.E("p.stock_quantity <= 0");
 
@@ -57,6 +57,7 @@ namespace StoreSyncBack.Repositories
                     p.price AS Price,
                     p.cost_price AS CostPrice,
                     p.stock_quantity AS StockQuantity,
+                    p.min_stock AS MinStock,
                     p.created_at AS CreatedAt,
                     TRUE AS _splitCategory,
                     c.category_id AS CategoryId,
@@ -97,7 +98,7 @@ namespace StoreSyncBack.Repositories
             return await _db.QuerySingleAsync<ProductSummary>($@"
                 SELECT
                     COUNT(*)::int AS Total,
-                    COUNT(*) FILTER (WHERE p.stock_quantity > 0 AND p.stock_quantity <= @LimiteBaixo)::int AS Baixo,
+                    COUNT(*) FILTER (WHERE p.stock_quantity > 0 AND p.stock_quantity <= COALESCE(p.min_stock, @LimiteBaixo))::int AS Baixo,
                     COUNT(*) FILTER (WHERE p.stock_quantity <= 0)::int AS Zerado
                 FROM product p
                 {f.Where};", f.Params);
@@ -114,6 +115,7 @@ namespace StoreSyncBack.Repositories
                     p.price AS Price,
                     p.cost_price AS CostPrice,
                     p.stock_quantity AS StockQuantity,
+                    p.min_stock AS MinStock,
                     p.created_at AS CreatedAt,
                     TRUE AS _splitCategory,
                     c.category_id AS CategoryId,
@@ -147,8 +149,8 @@ namespace StoreSyncBack.Repositories
                 product.CreatedAt = BrazilDateTime.Now;
 
             var sql = @"
-                INSERT INTO product (product_id, reference, name, category_id, price, cost_price, stock_quantity, created_at)
-                VALUES (@ProductId, @Reference, @Name, @CategoryId, @Price, @CostPrice, @StockQuantity, @CreatedAt);
+                INSERT INTO product (product_id, reference, name, category_id, price, cost_price, stock_quantity, min_stock, created_at)
+                VALUES (@ProductId, @Reference, @Name, @CategoryId, @Price, @CostPrice, @StockQuantity, @MinStock, @CreatedAt);
             ";
 
             var affected = await _db.ExecuteAsync(sql, new
@@ -160,6 +162,7 @@ namespace StoreSyncBack.Repositories
                 product.Price,
                 product.CostPrice,
                 product.StockQuantity,
+                product.MinStock,
                 product.CreatedAt
             });
 
@@ -175,7 +178,8 @@ namespace StoreSyncBack.Repositories
                     name = @Name,
                     category_id = @CategoryId,
                     price = @Price,
-                    cost_price = @CostPrice
+                    cost_price = @CostPrice,
+                    min_stock = @MinStock
                 WHERE product_id = @ProductId;
             ";
 
@@ -186,6 +190,7 @@ namespace StoreSyncBack.Repositories
                 CategoryId = product.CategoryId,
                 product.Price,
                 product.CostPrice,
+                product.MinStock,
                 product.ProductId
             });
 

@@ -146,7 +146,9 @@ public partial class ProductsViewModel : ObservableValidator
             Price = priceValue,
             CostPrice = costPriceValue,
             Category = SelectedCategory,
-            CategoryId = SelectedCategory?.CategoryId ?? null
+            CategoryId = SelectedCategory?.CategoryId ?? null,
+            // Estoque mínimo é editado no app; o desktop só preserva o valor ao salvar
+            MinStock = _minStock
         };
 
         if (ProductId != Guid.Empty)
@@ -179,6 +181,7 @@ public partial class ProductsViewModel : ObservableValidator
         Reference = productVm.Reference ?? string.Empty;
         StockQuantity = productVm.StockQuantity.ToString();
         SelectedCategory = productVm.Category;
+        _minStock = productVm.Model.MinStock;
         IsEdit = !IsEdit;
     }
 
@@ -202,7 +205,10 @@ public partial class ProductsViewModel : ObservableValidator
         Reference = string.Empty;
         StockQuantity = string.Empty;
         SelectedCategory = null;
+        _minStock = null;
     }
+
+    private int? _minStock;
 
     [RelayCommand]
     public async void Refresh()

@@ -28,7 +28,7 @@ O período vai do início até **agora** e é comparado com o mesmo trecho do pe
 |---|---|---|---|
 | geral | faturamento, vendas, ticketMedio, saldoPrevisto7d (abertos a receber − a pagar com vencimento nos próximos 7 dias; só com Financeiro) | Faturamento por período | Destaques: mais vendido, quem mais vendeu, forma mais usada (% do recebido) |
 | vendas | vendas, itens, cancelamentos (cair é bom), descontos (venda + itens) | Vendas por dia da semana (Seg…Dom, quantidade) | Produtos mais vendidos |
-| estoque | produtos (em N categorias), semEstoque, estoqueBaixo (`Estoque:LimiteBaixo`), valorEmEstoque (a preço de venda) — retrato de agora | Unidades vendidas por categoria (top 5 + Outras) | Repor primeiro: zerados e baixos, mais vendidos no período primeiro |
+| estoque | produtos (em N categorias), semEstoque, estoqueBaixo (mínimo do produto ou padrão da loja), valorEmEstoque (a preço de venda) — retrato de agora | Unidades vendidas por categoria (top 5 + Outras) | Repor primeiro: zerados e baixos, mais vendidos no período primeiro |
 | financeiro | recebido, pago, emAtraso (abertos vencidos, os dois tipos), saldo (recebido − pago) | Saldo (recebido − pago) por período; em "hoje" uma barra, pois a liquidação guarda só a data | Próximos vencimentos (abertos a partir de hoje) |
 
 Vendas contam só as **finalizadas**, pela `sale_date`; cancelamentos, pelas canceladas no período. O financeiro conta pela data de liquidação (`settled_at`).
@@ -37,4 +37,5 @@ Vendas contam só as **finalizadas**, pela `sale_date`; cancelamentos, pelas can
 
 - `tipo: "loja"` para quem tem Financeiro e Vendas (Ver): vendas de hoje × ontem no mesmo horário, nº de vendas, ticket médio, itens, a receber hoje (valor e títulos), a pagar vencido (valor, títulos e dias do mais antigo) e as 5 últimas vendas.
 - Bloco `vendedor` para quem tem funcionário vinculado: minhas vendas hoje, total do mês, prévia da comissão (mês × taxa do funcionário), minhas vendas abertas e, com Cadastros: Ver, os produtos acabando.
-- `meta` (loja e vendedor) é **nula** até existir o cadastro de metas (decisão pendente, D3).
+- Metas (iguais todos os dias): `loja.meta` = `metaDiariaLoja` de `/api/settings` (só o Dono altera); `vendedor.meta` = `DailyGoal` do funcionário. Nula = sem meta.
+- Aba estoque: `estoqueBaixo` conta pelo mínimo de cada produto ou pelo padrão da loja; a legenda é "no mínimo ou abaixo" quando algum produto tem mínimo próprio, senão "{n} un. ou menos".

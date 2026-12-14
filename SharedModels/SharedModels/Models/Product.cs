@@ -10,5 +10,7 @@ public class Product
     public decimal Price { get; set; }
     public decimal CostPrice { get; set; }
     public int StockQuantity { get; set; }
+    /// <summary>Estoque mínimo: até ele o produto conta como "baixo". Nulo = padrão da loja.</summary>
+    public int? MinStock { get; set; }
     public DateTime CreatedAt { get; set; }
 }

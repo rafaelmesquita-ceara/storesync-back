@@ -161,6 +161,8 @@ services.AddScoped<IAccessService>(sp => sp.GetRequiredService<StoreSyncBack.Ser
 services.AddScoped<IAccessCache>(sp => sp.GetRequiredService<StoreSyncBack.Services.AccessService>());
 services.AddScoped<IDashboardRepository, StoreSyncBack.Repositories.DashboardRepository>();
 services.AddScoped<IDashboardService, StoreSyncBack.Services.DashboardService>();
+services.AddScoped<ISettingsRepository, StoreSyncBack.Repositories.SettingsRepository>();
+services.AddScoped<ISettingsService, StoreSyncBack.Services.SettingsService>();
 services.AddScoped<IRefreshTokenRepository, StoreSyncBack.Repositories.RefreshTokenRepository>();
 
 // Consultas das listas (busca/filtros no servidor): mesma instância do service do módulo

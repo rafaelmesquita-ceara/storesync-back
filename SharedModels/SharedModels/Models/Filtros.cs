@@ -49,6 +49,8 @@ public class FinanceFilter
     public string? Search { get; set; }
     /// <summary>Atalho dos cards: vencidos, hoje ou proximos7 (só títulos em aberto).</summary>
     public string? Prazo { get; set; }
+    /// <summary>Só contas do cliente.</summary>
+    public Guid? ClientId { get; set; }
 }
 
 public class FinanceSummaryBucket
@@ -102,6 +104,8 @@ public class ClientFilter
     public string? Search { get; set; }
     public int? Status { get; set; }
     public string? Sort { get; set; }
+    /// <summary>Busca do PDV: esconde os inativos (bloqueados aparecem, com aviso, e a venda os recusa).</summary>
+    public bool? ParaVenda { get; set; }
 }
 
 public class EmployeeFilter

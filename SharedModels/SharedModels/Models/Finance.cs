@@ -33,5 +33,9 @@ public class Finance
     public DateTime? SettledAt { get; set; }
     public string? SettledNote { get; set; }
     public Guid? ParentId { get; set; }
+    /// <summary>Cliente da conta a receber (opcional; contas a pagar não têm cliente).</summary>
+    public Guid? ClientId { get; set; }
+    /// <summary>Só leitura: nome do cliente.</summary>
+    public string? ClientName { get; set; }
     public DateTime CreatedAt { get; set; }
 }

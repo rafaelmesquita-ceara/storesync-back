@@ -92,7 +92,7 @@ namespace StoreSyncBack.Tests.Unit.Services
             preview.Status.Should().Be(FinanceStatus.LiquidadoParcialmente);
             preview.ValorLiquidado.Should().Be(1500m);
             preview.ValorResidual.Should().Be(500m);
-            preview.ReferenciaResidual.Should().Be("Residual de NF 8790");
+            preview.ReferenciaResidual.Should().Be("NF 8790-R1");
             preview.Descricao.Should().Be("Liquidar R$ 1.500,00 e gerar residual de R$ 500,00");
             _repo.Verify(r => r.SettleAsync(It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<DateTime>(), It.IsAny<string?>(), It.IsAny<int>()), Times.Never);
             _repo.Verify(r => r.CreateFinanceAsync(It.IsAny<Finance>()), Times.Never);
@@ -142,7 +142,7 @@ namespace StoreSyncBack.Tests.Unit.Services
             await Service().SettleAsync(finance.FinanceId, 1500m, null);
 
             _repo.Verify(r => r.CreateFinanceAsync(It.Is<Finance>(f =>
-                f.Reference == "Residual de NF 8790" && f.Amount == 500m && f.ParentId == finance.FinanceId)), Times.Once);
+                f.Reference == "NF 8790-R1" && f.Amount == 500m && f.ParentId == finance.FinanceId)), Times.Once);
         }
 
         #endregion
@@ -260,8 +260,8 @@ namespace StoreSyncBack.Tests.Unit.Services
 
             var linhas = FinanceCsv.Gerar(new[] { f }).Split("\r\n");
 
-            linhas[0].Should().Be("Referência;Descrição;Tipo;Situação;Título;Vencimento;Valor;Valor liquidado;Liquidado em;Observação");
-            linhas[1].Should().Be("NF 8812;Malhas Ceará;A pagar;Aberto;Original;11/12/2026;1234,50;;;");
+            linhas[0].Should().Be("Referência;Descrição;Cliente;Tipo;Situação;Título;Vencimento;Valor;Valor liquidado;Liquidado em;Observação");
+            linhas[1].Should().Be("NF 8812;Malhas Ceará;;A pagar;Aberto;Original;11/12/2026;1234,50;;;");
         }
 
         [Fact]
@@ -276,7 +276,7 @@ namespace StoreSyncBack.Tests.Unit.Services
 
             var linha = FinanceCsv.Gerar(new[] { f }).Split("\r\n")[1];
 
-            linha.Should().Be("\"'=HYPERLINK(\"\"x\"\")\";\"Aluguel; dezembro \"\"loja\"\"\";A receber;Liquidado;Residual;01/12/2026;10,00;10,00;02/12/2026;\"pago\nem dinheiro\"");
+            linha.Should().Be("\"'=HYPERLINK(\"\"x\"\")\";\"Aluguel; dezembro \"\"loja\"\"\";;A receber;Liquidado;Residual;01/12/2026;10,00;10,00;02/12/2026;\"pago\nem dinheiro\"");
         }
 
         [Fact]

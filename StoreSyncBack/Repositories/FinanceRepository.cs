@@ -22,6 +22,8 @@ namespace StoreSyncBack.Repositories
             settled_at      AS SettledAt,
             settled_note    AS SettledNote,
             parent_id       AS ParentId,
+            client_id       AS ClientId,
+            (SELECT c.name FROM client c WHERE c.client_id = finance.client_id) AS ClientName,
             created_at      AS CreatedAt";
 
         public FinanceRepository(IDbConnection db)
@@ -107,6 +109,7 @@ namespace StoreSyncBack.Repositories
                 .Busca(filter.Search, new[] { "reference", "description" })
                 .Periodo("due_date", filter.From, filter.To);
             if (filter.Type.HasValue) f.E("type = @Type", "Type", filter.Type.Value);
+            if (filter.ClientId.HasValue) f.E("client_id = @ClientId", "ClientId", filter.ClientId.Value);
             if (filter.Status is { Count: > 0 }) f.E("status = ANY(@Status)", "Status", filter.Status.Distinct().ToArray());
 
             // Atalhos dos cards: só títulos em aberto
@@ -237,13 +240,18 @@ namespace StoreSyncBack.Repositories
                 INSERT INTO finance (
                     finance_id, reference, description, amount, due_date,
                     status, type, title_type, settled_amount, settled_at,
-                    settled_note, parent_id, created_at
+                    settled_note, parent_id, client_id, created_at
                 ) VALUES (
                     @FinanceId, @Reference, @Description, @Amount, @DueDate,
                     @Status, @Type, @TitleType, @SettledAmount, @SettledAt,
-                    @SettledNote, @ParentId, @CreatedAt
+                    @SettledNote, @ParentId, @ClientId, @CreatedAt
                 );";
-            return await _db.ExecuteAsync(sql, finance);
+            return await _db.ExecuteAsync(sql, new
+            {
+                finance.FinanceId, finance.Reference, finance.Description, finance.Amount, finance.DueDate,
+                finance.Status, finance.Type, finance.TitleType, finance.SettledAmount, finance.SettledAt,
+                finance.SettledNote, finance.ParentId, finance.ClientId, finance.CreatedAt
+            });
         }
 
         public async Task<int> UpdateFinanceAsync(Finance finance)
@@ -255,7 +263,8 @@ namespace StoreSyncBack.Repositories
                     description  = @Description,
                     amount       = @Amount,
                     due_date     = @DueDate,
-                    type         = @Type
+                    type         = @Type,
+                    client_id    = @ClientId
                 WHERE finance_id = @FinanceId;";
             return await _db.ExecuteAsync(sql, new
             {
@@ -264,6 +273,7 @@ namespace StoreSyncBack.Repositories
                 finance.Amount,
                 finance.DueDate,
                 finance.Type,
+                finance.ClientId,
                 finance.FinanceId
             });
         }

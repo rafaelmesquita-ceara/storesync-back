@@ -69,6 +69,7 @@ public class ProductsViewModelTests
         _vm.Name = "Produto Teste";
         _vm.Reference = "REF001";
         _vm.Price = "99,90";
+        _vm.CostPrice = "50,00";
         _vm.StockQuantity = "10";
         _vm.SelectedCategory = TestData.CreateCategory();
 
@@ -128,6 +129,7 @@ public class ProductsViewModelTests
         _vm.Name = "Produto Atualizado";
         _vm.Reference = "REF003";
         _vm.Price = "50,00";
+        _vm.CostPrice = "50,00";
         _vm.StockQuantity = "3";
 
         _productServiceMock.Setup(s => s.UpdateProductAsync(It.IsAny<Product>())).ReturnsAsync(1);

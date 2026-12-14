@@ -125,6 +125,7 @@ public partial class FinancesViewModel : ObservableValidator
         Amount            = vm.Amount.ToString(CultureInfo.CurrentCulture);
         DueDate           = vm.DueDate == default ? null : new DateTimeOffset(vm.DueDate);
         SelectedStatus    = vm.Status;
+        _clientId         = vm.Model.ClientId;
         IsViewOnly        = false;
         IsActionsExpanded = false;
         IsEdit            = true;
@@ -175,7 +176,10 @@ public partial class FinancesViewModel : ObservableValidator
         SettledAmountDisplay  = string.Empty;
         SettledAtDisplay      = string.Empty;
         SettledNoteDisplay    = string.Empty;
+        _clientId             = null;
     }
+
+    private Guid? _clientId;
 
     [RelayCommand]
     public async Task Save()
@@ -200,7 +204,9 @@ public partial class FinancesViewModel : ObservableValidator
             DueDate     = DueDate?.DateTime ?? BrazilDateTime.Now,
             Type        = _financeType,
             Status      = FinanceStatus.Aberto,
-            TitleType   = FinanceTitleType.Original
+            TitleType   = FinanceTitleType.Original,
+            // Cliente é vinculado no app; o desktop só preserva o valor ao salvar
+            ClientId    = _clientId
         };
 
         if (FinanceId != Guid.Empty)

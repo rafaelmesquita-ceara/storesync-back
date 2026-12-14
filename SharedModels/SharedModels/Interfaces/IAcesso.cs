@@ -35,3 +35,17 @@ public interface IUserAdminService
     /// <summary>Redefinição de senha pelo admin; derruba as sessões do usuário.</summary>
     Task ResetPasswordAsync(Guid userId, string? newPassword);
 }
+
+public interface ISettingsRepository
+{
+    Task<Dictionary<string, string>> GetAllAsync();
+    /// <summary>Grava a chave; valor nulo apaga.</summary>
+    Task SetAsync(string key, string? value);
+}
+
+public interface ISettingsService
+{
+    Task<StoreSettings> GetAsync();
+    Task<StoreSettings> UpdateAsync(StoreSettings settings);
+    Task<int> GetLimiteBaixoAsync();
+}

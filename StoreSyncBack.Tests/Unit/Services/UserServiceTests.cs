@@ -15,6 +15,7 @@ namespace StoreSyncBack.Tests.Unit.Services
     {
         private readonly Mock<IUserRepository> _userRepoMock;
         private readonly Mock<IEmployeeRepository> _employeeRepoMock;
+        private readonly Mock<IRefreshTokenRepository> _refreshRepoMock;
         private readonly Mock<IValidator<UserLoginDto>> _loginValidatorMock;
         private readonly Mock<IValidator<UserChangePasswordDto>> _changePasswordValidatorMock;
         private readonly UserService _userService;
@@ -24,6 +25,7 @@ namespace StoreSyncBack.Tests.Unit.Services
         {
             _userRepoMock = new Mock<IUserRepository>();
             _employeeRepoMock = new Mock<IEmployeeRepository>();
+            _refreshRepoMock = new Mock<IRefreshTokenRepository>();
             _loginValidatorMock = new Mock<IValidator<UserLoginDto>>();
             _changePasswordValidatorMock = new Mock<IValidator<UserChangePasswordDto>>();
 
@@ -32,7 +34,8 @@ namespace StoreSyncBack.Tests.Unit.Services
                 Key = "esta-e-uma-chave-super-secreta-32-chars",
                 Issuer = "StoreSyncBack",
                 Audience = "StoreSyncBackClients",
-                ExpiresMinutes = 60
+                ExpiresMinutes = 60,
+                RefreshTokenDays = 30
             };
 
             var jwtOptionsMock = new Mock<IOptions<JwtSettings>>();
@@ -41,6 +44,7 @@ namespace StoreSyncBack.Tests.Unit.Services
             _userService = new UserService(
                 _userRepoMock.Object,
                 _employeeRepoMock.Object,
+                _refreshRepoMock.Object,
                 jwtOptionsMock.Object,
                 _loginValidatorMock.Object,
                 _changePasswordValidatorMock.Object
@@ -532,6 +536,177 @@ namespace StoreSyncBack.Tests.Unit.Services
             // Act & Assert
             await Assert.ThrowsAsync<ArgumentException>(() =>
                 _userService.ChangeUserPasswordAsync(dto));
+        }
+
+        #endregion
+
+        #region Sessão (papel no token e refresh token)
+
+        private User ArrangeLoginValido(string role = "admin")
+        {
+            var user = TestData.CreateUser("admin");
+            user.Password = BCrypt.Net.BCrypt.HashPassword("admin123");
+            var employee = TestData.CreateEmployee(role);
+            employee.EmployeeId = user.EmployeeId!.Value;
+
+            _loginValidatorMock.Setup(v => v.ValidateAsync(It.IsAny<UserLoginDto>(), default))
+                .ReturnsAsync(new ValidationResult());
+            _userRepoMock.Setup(r => r.Login(It.IsAny<UserLoginDto>())).ReturnsAsync(user);
+            _employeeRepoMock.Setup(r => r.GetEmployeeByIdAsync(user.EmployeeId!.Value)).ReturnsAsync(employee);
+            return user;
+        }
+
+        private static string Sha256(string value) =>
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
+
+        private static string RoleDoToken(string jwt) =>
+            new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(jwt)
+                .Claims.First(c => c.Type == System.Security.Claims.ClaimTypes.Role || c.Type == "role").Value;
+
+        [Fact]
+        public async Task Login_CredenciaisValidas_TokenContemPapelDoFuncionario()
+        {
+            ArrangeLoginValido(role: "admin");
+
+            var result = await _userService.Login(TestData.CreateUserLoginDto("admin", "admin123"));
+
+            RoleDoToken(result!.Token!).Should().Be("admin");
+        }
+
+        [Fact]
+        public async Task Login_CredenciaisValidas_EmiteRefreshTokenEGuardaSoOHash()
+        {
+            var user = ArrangeLoginValido();
+            RefreshToken? salvo = null;
+            _refreshRepoMock.Setup(r => r.CreateAsync(It.IsAny<RefreshToken>()))
+                .Callback<RefreshToken>(t => salvo = t)
+                .Returns(Task.CompletedTask);
+
+            var result = await _userService.Login(TestData.CreateUserLoginDto("admin", "admin123"));
+
+            result!.RefreshToken.Should().NotBeNullOrWhiteSpace();
+            salvo.Should().NotBeNull();
+            salvo!.UserId.Should().Be(user.UserId);
+            salvo.TokenHash.Should().Be(Sha256(result.RefreshToken!));
+            salvo.TokenHash.Should().NotBe(result.RefreshToken);
+            salvo.ExpiresAt.Should().BeCloseTo(DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenDays), TimeSpan.FromMinutes(1));
+            result.RefreshTokenExpiresAt.Should().Be(salvo.ExpiresAt);
+        }
+
+        [Fact]
+        public async Task RefreshAsync_TokenValido_RotacionaERetornaNovoPar()
+        {
+            var user = TestData.CreateUser("vendedor1");
+            var employee = TestData.CreateEmployee("vendedor");
+            var atual = new RefreshToken
+            {
+                RefreshTokenId = Guid.NewGuid(),
+                UserId = user.UserId,
+                TokenHash = Sha256("token-atual"),
+                ExpiresAt = DateTime.UtcNow.AddDays(5)
+            };
+            RefreshToken? novo = null;
+
+            _refreshRepoMock.Setup(r => r.GetByHashAsync(Sha256("token-atual"))).ReturnsAsync(atual);
+            _refreshRepoMock.Setup(r => r.CreateAsync(It.IsAny<RefreshToken>()))
+                .Callback<RefreshToken>(t => novo = t)
+                .Returns(Task.CompletedTask);
+            _userRepoMock.Setup(r => r.GetUserByIdAsync(user.UserId)).ReturnsAsync(user);
+            _employeeRepoMock.Setup(r => r.GetEmployeeByIdAsync(user.EmployeeId!.Value)).ReturnsAsync(employee);
+
+            var result = await _userService.RefreshAsync("token-atual");
+
+            result.Should().NotBeNull();
+            result!.Token.Should().NotBeNullOrEmpty();
+            RoleDoToken(result.Token!).Should().Be("vendedor");
+            result.Password.Should().BeNull();
+            result.RefreshToken.Should().NotBe("token-atual");
+            novo!.TokenHash.Should().Be(Sha256(result.RefreshToken!));
+            _refreshRepoMock.Verify(r => r.RevokeAsync(atual.RefreshTokenId, novo.RefreshTokenId), Times.Once);
+        }
+
+        [Fact]
+        public async Task RefreshAsync_TokenDesconhecido_RetornaNull()
+        {
+            _refreshRepoMock.Setup(r => r.GetByHashAsync(It.IsAny<string>())).ReturnsAsync((RefreshToken?)null);
+
+            var result = await _userService.RefreshAsync("qualquer");
+
+            result.Should().BeNull();
+            _refreshRepoMock.Verify(r => r.CreateAsync(It.IsAny<RefreshToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task RefreshAsync_TokenExpirado_RetornaNull()
+        {
+            var expirado = new RefreshToken
+            {
+                RefreshTokenId = Guid.NewGuid(),
+                UserId = Guid.NewGuid(),
+                TokenHash = Sha256("velho"),
+                ExpiresAt = DateTime.UtcNow.AddMinutes(-1)
+            };
+            _refreshRepoMock.Setup(r => r.GetByHashAsync(Sha256("velho"))).ReturnsAsync(expirado);
+
+            var result = await _userService.RefreshAsync("velho");
+
+            result.Should().BeNull();
+            _refreshRepoMock.Verify(r => r.CreateAsync(It.IsAny<RefreshToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task RefreshAsync_TokenJaRevogado_RevogaTodasAsSessoesDoUsuario()
+        {
+            // reutilização de um token já trocado indica vazamento: derruba todas as sessões
+            var revogado = new RefreshToken
+            {
+                RefreshTokenId = Guid.NewGuid(),
+                UserId = Guid.NewGuid(),
+                TokenHash = Sha256("reusado"),
+                ExpiresAt = DateTime.UtcNow.AddDays(5),
+                RevokedAt = DateTime.UtcNow.AddMinutes(-10)
+            };
+            _refreshRepoMock.Setup(r => r.GetByHashAsync(Sha256("reusado"))).ReturnsAsync(revogado);
+
+            var result = await _userService.RefreshAsync("reusado");
+
+            result.Should().BeNull();
+            _refreshRepoMock.Verify(r => r.RevokeAllForUserAsync(revogado.UserId), Times.Once);
+        }
+
+        [Fact]
+        public async Task RefreshAsync_UsuarioExcluido_RetornaNull()
+        {
+            var token = new RefreshToken
+            {
+                RefreshTokenId = Guid.NewGuid(),
+                UserId = Guid.NewGuid(),
+                TokenHash = Sha256("orfao"),
+                ExpiresAt = DateTime.UtcNow.AddDays(5)
+            };
+            _refreshRepoMock.Setup(r => r.GetByHashAsync(Sha256("orfao"))).ReturnsAsync(token);
+            _userRepoMock.Setup(r => r.GetUserByIdAsync(token.UserId)).ReturnsAsync((User?)null);
+
+            var result = await _userService.RefreshAsync("orfao");
+
+            result.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task LogoutAsync_TokenExistente_RevogaToken()
+        {
+            var token = new RefreshToken
+            {
+                RefreshTokenId = Guid.NewGuid(),
+                UserId = Guid.NewGuid(),
+                TokenHash = Sha256("sair"),
+                ExpiresAt = DateTime.UtcNow.AddDays(5)
+            };
+            _refreshRepoMock.Setup(r => r.GetByHashAsync(Sha256("sair"))).ReturnsAsync(token);
+
+            await _userService.LogoutAsync("sair");
+
+            _refreshRepoMock.Verify(r => r.RevokeAsync(token.RefreshTokenId, null), Times.Once);
         }
 
         #endregion

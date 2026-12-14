@@ -2,6 +2,7 @@ namespace SharedModels.Interfaces;
 
 public interface ICommissionRepository
 {
+    Task<PaginatedResult<Commission>> SearchCommissionsAsync(CommissionFilter filter, int limit, int offset);
     Task<PaginatedResult<Commission>> GetAllCommissionsAsync(int limit = 50, int offset = 0);
     Task<Commission?> GetCommissionByIdAsync(Guid commissionId);
     Task<Commission?> GetOverlappingCommissionAsync(Guid employeeId, DateTime startDate, DateTime endDate);

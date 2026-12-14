@@ -195,9 +195,10 @@ public class CaixaPdfReportService
 
                 Linha("Valor de Abertura:", $"R$ {caixa.ValorAbertura.ToString("N2", PtBr)}");
                 Linha("Total de Vendas (finalizadas):", $"R$ {caixa.TotalVendas.ToString("N2", PtBr)}");
+                Linha("Vendas em dinheiro (menos troco):", $"R$ {(caixa.TotalDinheiroLiquido ?? 0m).ToString("N2", PtBr)}");
                 Linha("Total de Suprimentos:", $"+ R$ {caixa.TotalSuprimentos.ToString("N2", PtBr)}");
                 Linha("Total de Sangrias:", $"- R$ {caixa.TotalSangrias.ToString("N2", PtBr)}");
-                Linha("Saldo Esperado:", $"R$ {(caixa.ValorAbertura + caixa.TotalVendas + caixa.TotalSuprimentos - caixa.TotalSangrias).ToString("N2", PtBr)}", destaque: true);
+                Linha("Dinheiro esperado na gaveta:", $"R$ {(caixa.SaldoEsperado ?? caixa.ValorAbertura + caixa.TotalSuprimentos - caixa.TotalSangrias).ToString("N2", PtBr)}", destaque: true);
 
                 if (caixa.ValorFechamento.HasValue)
                 {

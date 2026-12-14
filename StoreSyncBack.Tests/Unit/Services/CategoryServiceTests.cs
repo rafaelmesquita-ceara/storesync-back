@@ -2,6 +2,7 @@ using FluentAssertions;
 using Moq;
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 using StoreSyncBack.Services;
 using StoreSyncBack.Tests.Fixtures;
 using Xunit;
@@ -262,6 +263,24 @@ namespace StoreSyncBack.Tests.Unit.Services
             // Assert
             result.Should().Be(1);
             _categoryRepoMock.Verify(r => r.DeleteCategoryAsync(categoryId), Times.Once);
+        }
+
+        [Fact]
+        public async Task DeleteCategoryAsync_ComProdutosVinculados_LancaBusinessExceptionSemExcluir()
+        {
+            // Arrange
+            var categoryId = Guid.NewGuid();
+            _categoryRepoMock.Setup(r => r.CountProductsByCategoryAsync(categoryId)).ReturnsAsync(7);
+
+            // Act
+            var act = () => _categoryService.DeleteCategoryAsync(categoryId);
+
+            // Assert
+            var ex = (await act.Should().ThrowAsync<BusinessException>()).Which;
+            ex.Code.Should().Be("category_in_use");
+            ex.Message.Should().Contain("7");
+            ex.Extensions["productCount"].Should().Be(7);
+            _categoryRepoMock.Verify(r => r.DeleteCategoryAsync(It.IsAny<Guid>()), Times.Never);
         }
 
         [Fact]

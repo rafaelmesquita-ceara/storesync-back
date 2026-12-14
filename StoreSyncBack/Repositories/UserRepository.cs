@@ -14,16 +14,39 @@ namespace StoreSyncBack.Repositories
             _db = db;
         }
 
-        public async Task<PaginatedResult<User>> GetAllUsersAsync(int limit = 50, int offset = 0)
-        {
-            var countSql = @"SELECT COUNT(*) FROM ""user"";";
-            var totalCount = await _db.ExecuteScalarAsync<int>(countSql);
+        public Task<PaginatedResult<User>> GetAllUsersAsync(int limit = 50, int offset = 0)
+            => SearchUsersAsync(new UserFilter(), limit, offset);
 
-            var sql = @"SELECT user_id AS UserId, login AS Login, password AS Password, employee_id AS EmployeeId
-                        FROM ""user"" -- se você usou nome reservado, ajuste
-                        ORDER BY login
-                        LIMIT @Limit OFFSET @Offset;";
-            var result = await _db.QueryAsync<User>(sql, new { Limit = limit, Offset = offset });
+        public async Task<PaginatedResult<User>> SearchUsersAsync(UserFilter filter, int limit, int offset)
+        {
+            var f = new SqlFiltro().Busca(filter.Search, new[] { "u.login", "e.name" });
+            var totalCount = await _db.ExecuteScalarAsync<int>($@"
+                SELECT COUNT(*)
+                FROM ""user"" u
+                LEFT JOIN employee e ON e.employee_id = u.employee_id
+                {f.Where};", f.Params);
+
+            f.Params.Add("Limit", limit);
+            f.Params.Add("Offset", offset);
+            var sql = $@"
+                SELECT u.user_id AS UserId, u.login AS Login, u.password AS Password, u.employee_id AS EmployeeId,
+                       e.employee_id AS EmployeeId, e.name AS Name, e.cpf AS Cpf, e.role AS Role,
+                       e.commission_rate AS CommissionRate, e.created_at AS CreatedAt
+                FROM ""user"" u
+                LEFT JOIN employee e ON e.employee_id = u.employee_id
+                {f.Where}
+                ORDER BY u.login
+                LIMIT @Limit OFFSET @Offset;";
+
+            var result = await _db.QueryAsync<User, Employee, User>(
+                sql,
+                (user, employee) =>
+                {
+                    user.Employee = employee;
+                    return user;
+                },
+                f.Params,
+                splitOn: "EmployeeId");
 
             return new PaginatedResult<User>
             {

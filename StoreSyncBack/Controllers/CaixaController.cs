@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
 using StoreSyncBack.Services;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
@@ -18,11 +19,19 @@ namespace StoreSyncBack.Controllers
             _logger = logger;
         }
 
+        /// <summary>Lista com filtros: status, comDiferenca=true, from/to (abertura). Caixa aberto traz o total de vendas ao vivo.</summary>
         [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] int limit = 50, [FromQuery] int offset = 0)
+        public async Task<IActionResult> GetAll([FromQuery] CaixaFilter filter, [FromServices] ICaixaQueryService queries,
+            [FromQuery] int limit = 50, [FromQuery] int offset = 0)
         {
-            var result = await _service.GetAllAsync(limit, offset);
-            return Ok(result);
+            return Ok(await queries.SearchAsync(filter, limit, offset));
+        }
+
+        /// <summary>Cabeçalho da lista: quantidade, vendas e soma das diferenças (sobras − faltas) do filtro.</summary>
+        [HttpGet("summary")]
+        public async Task<IActionResult> GetSummary([FromQuery] CaixaFilter filter, [FromServices] ICaixaQueryService queries)
+        {
+            return Ok(await queries.GetListSummaryAsync(filter));
         }
 
         [HttpGet("aberto")]
@@ -49,20 +58,10 @@ namespace StoreSyncBack.Controllers
                 var caixa = await _service.AbrirCaixaAsync(request.ValorAbertura);
                 return CreatedAtAction(nameof(GetById), new { id = caixa.CaixaId }, caixa);
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação AbrirCaixa inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 _logger.LogWarning(ex, "Conflito ao abrir caixa");
                 return Conflict(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao abrir caixa");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -71,23 +70,13 @@ namespace StoreSyncBack.Controllers
         {
             try
             {
-                await _service.FecharCaixaAsync(id, request.ValorFechamento);
+                await _service.FecharCaixaAsync(id, request.ValorFechamento, request.Observacao);
                 return NoContent();
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação FecharCaixa inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 _logger.LogWarning(ex, "Conflito ao fechar caixa");
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao fechar caixa");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -99,20 +88,10 @@ namespace StoreSyncBack.Controllers
                 await _service.AddMovimentacaoAsync(id, request.Tipo, request.Descricao, request.Valor);
                 return NoContent();
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação AddMovimentacao inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 _logger.LogWarning(ex, "Conflito ao registrar movimentação");
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao registrar movimentação");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -128,15 +107,10 @@ namespace StoreSyncBack.Controllers
             {
                 return NotFound(ex.Message);
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao gerar relatório PDF do caixa");
-                return StatusCode(500, "Erro ao gerar relatório.");
-            }
         }
     }
 
     public record AbrirCaixaRequest(decimal ValorAbertura);
-    public record FecharCaixaRequest(decimal ValorFechamento);
+    public record FecharCaixaRequest(decimal ValorFechamento, string? Observacao = null);
     public record AddMovimentacaoRequest(int Tipo, string? Descricao, decimal Valor);
 }

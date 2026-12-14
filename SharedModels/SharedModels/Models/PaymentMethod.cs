@@ -20,6 +20,8 @@ public class PaymentMethod
     public string Name            { get; set; } = string.Empty;
     public int    Type            { get; set; }
     public int    Status          { get; set; } = PaymentMethodStatus.Ativo;
+    /// <summary>Posição no PDV (menor primeiro).</summary>
+    public int    SortOrder       { get; set; }
     public DateTime CreatedAt     { get; set; }
     public DateTime UpdatedAt     { get; set; }
     public List<PaymentMethodRate>? Rates { get; set; }

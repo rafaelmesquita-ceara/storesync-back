@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
@@ -17,11 +18,12 @@ namespace StoreSyncBack.Controllers
             _logger = logger;
         }
 
+        /// <summary>Lista com filtros: employeeId, search (referência ou funcionário), from/to (período que encosta).</summary>
         [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] int limit = 50, [FromQuery] int offset = 0)
+        public async Task<IActionResult> GetAll([FromQuery] CommissionFilter filter, [FromServices] ICommissionQueryService queries,
+            [FromQuery] int limit = 50, [FromQuery] int offset = 0)
         {
-            var list = await _service.GetAllCommissionsAsync(limit, offset);
-            return Ok(list);
+            return Ok(await queries.SearchCommissionsAsync(filter, limit, offset));
         }
 
         [HttpGet("{id:guid}")]
@@ -38,28 +40,15 @@ namespace StoreSyncBack.Controllers
             [FromQuery] DateTime startDate,
             [FromQuery] DateTime endDate)
         {
-            try
-            {
-                var (totalSales, commissionRate, commissionValue) =
-                    await _service.CalculateAsync(employeeId, startDate, endDate);
+            var (totalSales, commissionRate, commissionValue) =
+                await _service.CalculateAsync(employeeId, startDate, endDate);
 
-                return Ok(new
-                {
-                    totalSales,
-                    commissionRate,
-                    commissionValue
-                });
-            }
-            catch (ArgumentException ex)
+            return Ok(new
             {
-                _logger.LogWarning(ex, "Validação Calculate inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao calcular comissão");
-                return StatusCode(500, "Erro interno.");
-            }
+                totalSales,
+                commissionRate,
+                commissionValue
+            });
         }
 
         [HttpPost]
@@ -73,42 +62,19 @@ namespace StoreSyncBack.Controllers
 
                 return CreatedAtAction(nameof(GetById), new { id = commission.CommissionId }, commission);
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação CreateCommission inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 _logger.LogWarning(ex, "Regra de negócio CreateCommission violada");
                 return UnprocessableEntity(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao criar comissão");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            try
-            {
-                var affected = await _service.DeleteCommissionAsync(id);
-                if (affected <= 0) return NotFound();
-                return NoContent();
-            }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação DeleteCommission inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao deletar comissão");
-                return StatusCode(500, "Erro interno.");
-            }
+            var affected = await _service.DeleteCommissionAsync(id);
+            if (affected <= 0) return NotFound();
+            return NoContent();
         }
     }
 }

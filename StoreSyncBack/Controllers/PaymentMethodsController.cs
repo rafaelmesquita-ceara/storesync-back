@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
@@ -18,10 +19,18 @@ namespace StoreSyncBack.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll([FromQuery] bool includeInactive = false)
         {
-            var list = await _service.GetAllAsync();
+            var list = await _service.GetAllAsync(includeInactive);
             return Ok(list);
+        }
+
+        /// <summary>Define a ordem das formas no PDV. Corpo: todos os ids, na ordem desejada.</summary>
+        [HttpPut("order")]
+        public async Task<IActionResult> Reorder([FromBody] List<Guid> ids)
+        {
+            await _service.ReorderAsync(ids);
+            return NoContent();
         }
 
         [HttpGet("{id:guid}")]
@@ -43,19 +52,9 @@ namespace StoreSyncBack.Controllers
 
                 return CreatedAtAction(nameof(GetById), new { id = pm.PaymentMethodId }, pm);
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação CreatePaymentMethod inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao criar forma de pagamento");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -71,19 +70,9 @@ namespace StoreSyncBack.Controllers
                 if (affected <= 0) return NotFound();
                 return NoContent();
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação UpdatePaymentMethod inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao atualizar forma de pagamento");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -96,14 +85,9 @@ namespace StoreSyncBack.Controllers
                 if (affected <= 0) return NotFound();
                 return NoContent();
             }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao excluir forma de pagamento");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -126,36 +110,18 @@ namespace StoreSyncBack.Controllers
 
                 return CreatedAtAction(nameof(GetById), new { id }, rate);
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação AddRate inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao adicionar taxa");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
         [HttpDelete("{id:guid}/rates/{rateId:guid}")]
         public async Task<IActionResult> DeleteRate(Guid id, Guid rateId)
         {
-            try
-            {
-                var affected = await _service.DeleteRateAsync(id, rateId);
-                if (affected <= 0) return NotFound();
-                return NoContent();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao excluir taxa");
-                return StatusCode(500, "Erro interno.");
-            }
+            var affected = await _service.DeleteRateAsync(id, rateId);
+            if (affected <= 0) return NotFound();
+            return NoContent();
         }
     }
 }

@@ -62,7 +62,22 @@ builder.Host.UseSerilog((ctx, lc) => lc
 services.Configure<JwtSettings>(configuration.GetSection("Jwt"));
 
 // Add controllers + swagger
-services.AddControllers();
+services.AddControllers(options => options.Filters.Add<StoreSyncBack.Errors.ProblemDetailsResultFilter>());
+services.AddExceptionHandler<StoreSyncBack.Errors.ApiExceptionHandler>();
+services.AddProblemDetails();
+
+// CORS: o Flutter Web roda em outra origem. Origens em "Cors:AllowedOrigins";
+// sem nenhuma configurada, libera qualquer origem só em Development.
+const string CorsPolicy = "AppClients";
+var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+services.AddCors(options => options.AddPolicy(CorsPolicy, policy =>
+{
+    if (allowedOrigins.Length > 0)
+        policy.WithOrigins(allowedOrigins);
+    else if (builder.Environment.IsDevelopment())
+        policy.SetIsOriginAllowed(_ => true);
+    policy.AllowAnyHeader().AllowAnyMethod();
+}));
 services.AddEndpointsApiExplorer();
 services.AddSwaggerGen(c =>
 {
@@ -130,7 +145,23 @@ services.AddScoped<ICaixaService, StoreSyncBack.Services.CaixaService>();
 services.AddScoped<StoreSyncBack.Services.CaixaPdfReportService>();
 
 services.AddScoped<IUserRepository, StoreSyncBack.Repositories.UserRepository>();
-services.AddScoped<IUserService, StoreSyncBack.Services.UserService>();
+services.AddScoped<StoreSyncBack.Services.UserService>();
+services.AddScoped<IUserService>(sp => sp.GetRequiredService<StoreSyncBack.Services.UserService>());
+services.AddScoped<IUserSessionService>(sp => sp.GetRequiredService<StoreSyncBack.Services.UserService>());
+services.AddScoped<IRefreshTokenRepository, StoreSyncBack.Repositories.RefreshTokenRepository>();
+
+// Consultas das listas (busca/filtros no servidor): mesma instância do service do módulo
+services.Configure<StoreSyncBack.Services.EstoqueSettings>(configuration.GetSection("Estoque"));
+services.AddScoped<ISaleQueryService>(sp => (StoreSyncBack.Services.SaleService)sp.GetRequiredService<ISaleService>());
+services.AddScoped<IFinanceQueryService>(sp => (StoreSyncBack.Services.FinanceService)sp.GetRequiredService<IFinanceService>());
+services.AddScoped<IProductQueryService>(sp => (StoreSyncBack.Services.ProductService)sp.GetRequiredService<IProductService>());
+services.AddScoped<IClientQueryService>(sp => (StoreSyncBack.Services.ClientService)sp.GetRequiredService<IClientService>());
+services.AddScoped<IEmployeeQueryService>(sp => (StoreSyncBack.Services.EmployeeService)sp.GetRequiredService<IEmployeeService>());
+services.AddScoped<ICategoryQueryService>(sp => (StoreSyncBack.Services.CategoryService)sp.GetRequiredService<ICategoryService>());
+services.AddScoped<ICommissionQueryService>(sp => (StoreSyncBack.Services.CommissionService)sp.GetRequiredService<ICommissionService>());
+services.AddScoped<ICaixaQueryService>(sp => (StoreSyncBack.Services.CaixaService)sp.GetRequiredService<ICaixaService>());
+services.AddScoped<IUserQueryService>(sp => sp.GetRequiredService<StoreSyncBack.Services.UserService>());
+services.AddScoped<IGlobalSearchService, StoreSyncBack.Services.GlobalSearchService>();
 
 // Migration Service
 services.AddScoped<IMigrationService, MigrationService>();
@@ -152,6 +183,12 @@ if (!string.IsNullOrEmpty(jwtKey))
     {
         options.RequireHttpsMetadata = false;
         options.SaveToken = true;
+        options.Events = new JwtBearerEvents
+        {
+            // 403 com mensagem (texto para o desktop, ProblemDetails para o app), em vez de corpo vazio.
+            OnForbidden = ctx => StoreSyncBack.Errors.ApiErrorWriter.WriteAsync(ctx.HttpContext,
+                new StoreSyncBack.Errors.ApiError(403, "forbidden", "Você não tem permissão para esta ação."))
+        };
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -165,7 +202,10 @@ if (!string.IsNullOrEmpty(jwtKey))
         };
     });
 
-    services.AddAuthorization();
+    services.AddAuthorization(options =>
+        options.AddPolicy(StoreSyncBack.Auth.Policies.Admin, policy =>
+            policy.RequireAuthenticatedUser()
+                  .RequireAssertion(ctx => StoreSyncBack.Auth.ClaimsPrincipalExtensions.IsAdmin(ctx.User))));
 }
 else
 {
@@ -195,6 +235,7 @@ catch (Exception ex)
 // ── Middleware pipeline ───────────────────────────────────────────────────────
 // Logging primeiro para capturar todas as requests
 app.UseMiddleware<RequestResponseLoggingMiddleware>();
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
@@ -207,6 +248,7 @@ else
 }
 
 app.UseHttpsRedirection();
+app.UseCors(CorsPolicy);
 
 if (!string.IsNullOrEmpty(jwtKey))
 {

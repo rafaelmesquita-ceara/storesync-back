@@ -14,24 +14,31 @@ namespace StoreSyncBack.Repositories
             _db = db;
         }
 
-        public async Task<PaginatedResult<Employee>> GetAllEmployeesAsync(int limit = 50, int offset = 0)
-        {
-            var countSql = "SELECT COUNT(*) FROM employee;";
-            var totalCount = await _db.ExecuteScalarAsync<int>(countSql);
+        public Task<PaginatedResult<Employee>> GetAllEmployeesAsync(int limit = 50, int offset = 0)
+            => SearchEmployeesAsync(new EmployeeFilter(), limit, offset);
 
-            var sql = @"
+        public async Task<PaginatedResult<Employee>> SearchEmployeesAsync(EmployeeFilter filter, int limit, int offset)
+        {
+            var f = new SqlFiltro().Busca(filter.Search, new[] { "e.name" }, new[] { "e.cpf" });
+            if (filter.SemUsuario == true)
+                f.E(@"NOT EXISTS (SELECT 1 FROM ""user"" u WHERE u.employee_id = e.employee_id)");
+
+            var totalCount = await _db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM employee e {f.Where};", f.Params);
+
+            f.Params.Add("Limit", limit);
+            f.Params.Add("Offset", offset);
+            var result = await _db.QueryAsync<Employee>($@"
                 SELECT
-                    employee_id AS EmployeeId,
-                    name AS Name,
-                    cpf AS Cpf,
-                    role AS Role,
-                    commission_rate AS CommissionRate,
-                    created_at AS CreatedAt
-                FROM employee
-                ORDER BY name
-                LIMIT @Limit OFFSET @Offset;
-            ";
-            var result = await _db.QueryAsync<Employee>(sql, new { Limit = limit, Offset = offset });
+                    e.employee_id AS EmployeeId,
+                    e.name AS Name,
+                    e.cpf AS Cpf,
+                    e.role AS Role,
+                    e.commission_rate AS CommissionRate,
+                    e.created_at AS CreatedAt
+                FROM employee e
+                {f.Where}
+                ORDER BY e.name
+                LIMIT @Limit OFFSET @Offset;", f.Params);
 
             return new PaginatedResult<Employee>
             {

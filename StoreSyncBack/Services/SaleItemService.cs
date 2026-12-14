@@ -80,6 +80,33 @@ namespace StoreSyncBack.Services
             if (saleItem.Quantity <= 0)
                 throw new ArgumentException("Quantity deve ser maior que zero.", nameof(saleItem.Quantity));
 
+            var existing = await _repo.GetSaleItemByIdAsync(saleItem.SaleItemId)
+                ?? throw new ArgumentException("Item da venda não encontrado.");
+
+            var sale = await _saleRepo.GetSaleByIdAsync(existing.SaleId)
+                ?? throw new ArgumentException("Venda não encontrada.");
+            if (sale.Status != SaleStatus.Aberta)
+                throw new InvalidOperationException("Apenas vendas em aberto permitem alterar itens.");
+
+            var productId = saleItem.ProductId != Guid.Empty ? saleItem.ProductId : existing.ProductId;
+            var product = await _productRepo.GetProductByIdAsync(productId)
+                ?? throw new ArgumentException("Produto não encontrado.");
+            if (saleItem.Quantity > product.StockQuantity)
+                throw new InvalidOperationException($"Estoque insuficiente. Disponível: {product.StockQuantity}.");
+
+            if (saleItem.Discount < 0 || saleItem.Addition < 0)
+                throw new ArgumentException("Desconto e acréscimo não podem ser negativos.");
+
+            var bruto = saleItem.Quantity * product.Price;
+            if (saleItem.Discount > bruto + saleItem.Addition)
+                throw new ArgumentException("O desconto não pode ser maior que o valor do item.", nameof(saleItem.Discount));
+
+            // Valores calculados no servidor: o que o cliente manda em TotalPrice/SaleId é ignorado.
+            saleItem.SaleId = existing.SaleId;
+            saleItem.ProductId = productId;
+            saleItem.CostPrice = product.CostPrice;
+            saleItem.TotalPrice = bruto - saleItem.Discount + saleItem.Addition;
+
             return await _repo.UpdateSaleItemAsync(saleItem);
         }
 

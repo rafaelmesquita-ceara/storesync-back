@@ -32,15 +32,30 @@ namespace StoreSyncBack.Repositories
             _db = db;
         }
 
-        public async Task<PaginatedResult<Commission>> GetAllCommissionsAsync(int limit = 50, int offset = 0)
-        {
-            var countSql = "SELECT COUNT(*) FROM commission;";
-            var totalCount = await _db.ExecuteScalarAsync<int>(countSql);
+        public Task<PaginatedResult<Commission>> GetAllCommissionsAsync(int limit = 50, int offset = 0)
+            => SearchCommissionsAsync(new CommissionFilter(), limit, offset);
 
+        public async Task<PaginatedResult<Commission>> SearchCommissionsAsync(CommissionFilter filter, int limit, int offset)
+        {
+            var f = new SqlFiltro().Busca(filter.Search, new[] { "c.reference", "e.name" });
+            if (filter.EmployeeId.HasValue) f.E("c.employee_id = @EmployeeId", "EmployeeId", filter.EmployeeId.Value);
+            // Período da comissão encosta no intervalo pedido
+            if (filter.From.HasValue) f.E("c.end_date >= @De", "De", filter.From.Value.Date);
+            if (filter.To.HasValue) f.E("c.start_date < @Ate", "Ate", filter.To.Value.Date.AddDays(1));
+
+            var totalCount = await _db.ExecuteScalarAsync<int>($@"
+                SELECT COUNT(*)
+                FROM commission c
+                JOIN employee e ON e.employee_id = c.employee_id
+                {f.Where};", f.Params);
+
+            f.Params.Add("Limit", limit);
+            f.Params.Add("Offset", offset);
             var sql = $@"
                 SELECT {SelectColumns}
                 FROM commission c
                 JOIN employee e ON e.employee_id = c.employee_id
+                {f.Where}
                 ORDER BY c.start_date DESC
                 LIMIT @Limit OFFSET @Offset;
             ";
@@ -52,7 +67,7 @@ namespace StoreSyncBack.Repositories
                     commission.Employee = employee;
                     return commission;
                 },
-                new { Limit = limit, Offset = offset },
+                f.Params,
                 splitOn: "Name"
             );
 

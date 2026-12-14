@@ -14,12 +14,41 @@ namespace StoreSyncBack.Repositories
             _db = db;
         }
 
-        public async Task<PaginatedResult<Product>> GetAllProductsAsync(int limit = 50, int offset = 0)
-        {
-            var countSql = "SELECT COUNT(*) FROM product;";
-            var totalCount = await _db.ExecuteScalarAsync<int>(countSql);
+        public Task<PaginatedResult<Product>> GetAllProductsAsync(int limit = 50, int offset = 0)
+            => SearchProductsAsync(new ProductFilter(), 0, limit, offset);
 
-            var sql = @"
+        private static readonly Dictionary<string, string> ProductSorts = new()
+        {
+            ["name"] = "p.name ASC",
+            ["-name"] = "p.name DESC",
+            ["price"] = "p.price ASC, p.name ASC",
+            ["-price"] = "p.price DESC, p.name ASC",
+            ["stock"] = "p.stock_quantity ASC, p.name ASC",
+            ["-stock"] = "p.stock_quantity DESC, p.name ASC",
+            ["recent"] = "p.created_at DESC, p.name ASC",
+        };
+
+        /// <summary>Busca e categoria (base das contagens dos chips).</summary>
+        private static SqlFiltro FiltroBase(ProductFilter filter)
+        {
+            var f = new SqlFiltro().Busca(filter.Search, new[] { "p.name", "p.reference" });
+            if (filter.CategoryId.HasValue) f.E("p.category_id = @CategoryId", "CategoryId", filter.CategoryId.Value);
+            return f;
+        }
+
+        public async Task<PaginatedResult<Product>> SearchProductsAsync(ProductFilter filter, int limiteBaixo, int limit, int offset)
+        {
+            var f = FiltroBase(filter);
+            if (filter.Estoque == EstoqueFiltro.Baixo)
+                f.E("p.stock_quantity > 0").E("p.stock_quantity <= @LimiteBaixo", "LimiteBaixo", limiteBaixo);
+            else if (filter.Estoque == EstoqueFiltro.Zerado)
+                f.E("p.stock_quantity <= 0");
+
+            var totalCount = await _db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM product p {f.Where};", f.Params);
+
+            f.Params.Add("Limit", limit);
+            f.Params.Add("Offset", offset);
+            var sql = $@"
                 SELECT
                     p.product_id AS ProductId,
                     p.reference AS Reference,
@@ -35,7 +64,8 @@ namespace StoreSyncBack.Repositories
                     c.created_at AS CreatedAt
                 FROM product p
                 LEFT JOIN category c ON p.category_id = c.category_id
-                ORDER BY p.name
+                {f.Where}
+                ORDER BY {SqlFiltro.OrderBy(filter.Sort, ProductSorts, ProductSorts["name"])}
                 LIMIT @Limit OFFSET @Offset;
             ";
 
@@ -47,7 +77,7 @@ namespace StoreSyncBack.Repositories
                         product.Category = category;
                     return product;
                 },
-                new { Limit = limit, Offset = offset },
+                f.Params,
                 splitOn: "_splitCategory"
             );
 
@@ -58,6 +88,19 @@ namespace StoreSyncBack.Repositories
                 Limit = limit,
                 Offset = offset
             };
+        }
+
+        public async Task<ProductSummary> GetProductSummaryAsync(ProductFilter filter, int limiteBaixo)
+        {
+            var f = FiltroBase(filter);
+            f.Params.Add("LimiteBaixo", limiteBaixo);
+            return await _db.QuerySingleAsync<ProductSummary>($@"
+                SELECT
+                    COUNT(*)::int AS Total,
+                    COUNT(*) FILTER (WHERE p.stock_quantity > 0 AND p.stock_quantity <= @LimiteBaixo)::int AS Baixo,
+                    COUNT(*) FILTER (WHERE p.stock_quantity <= 0)::int AS Zerado
+                FROM product p
+                {f.Where};", f.Params);
         }
 
         public async Task<Product?> GetProductByIdAsync(Guid productId)

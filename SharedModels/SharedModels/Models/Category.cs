@@ -6,6 +6,9 @@ public class Category
     public string? Name { get; set; }
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>Quantidade de produtos da categoria (preenchida nas listas).</summary>
+    public int? ProductCount { get; set; }
+
     public override bool Equals(object? obj)
     {
         if (obj is Category other)

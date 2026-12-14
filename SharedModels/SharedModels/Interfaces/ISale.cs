@@ -2,6 +2,8 @@ namespace SharedModels.Interfaces;
 
 public interface ISaleRepository
 {
+    Task<PaginatedResult<Sale>> SearchSalesAsync(SaleFilter filter, int limit, int offset);
+    Task<SaleSummary> GetSalesSummaryAsync(SaleFilter filter);
     Task<PaginatedResult<Sale>> GetAllSalesAsync(int limit = 50, int offset = 0);
     Task<Sale?> GetSaleByIdAsync(Guid saleId);
     Task<Guid> CreateSaleAsync(Sale sale);

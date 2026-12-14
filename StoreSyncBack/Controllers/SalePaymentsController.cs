@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
@@ -42,19 +43,9 @@ namespace StoreSyncBack.Controllers
 
                 return CreatedAtAction(nameof(GetBySaleId), new { saleId = payment.SaleId }, payment);
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação AddPayment inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao adicionar pagamento");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -67,19 +58,9 @@ namespace StoreSyncBack.Controllers
                 if (affected <= 0) return NotFound();
                 return NoContent();
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação RemovePayment inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao remover pagamento");
-                return StatusCode(500, "Erro interno.");
             }
         }
     }

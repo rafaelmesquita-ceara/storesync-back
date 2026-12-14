@@ -1,5 +1,6 @@
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Services
 {
@@ -45,6 +46,10 @@ namespace StoreSyncBack.Services
             if (pm == null)
                 throw new ArgumentException("Forma de pagamento não encontrada.");
 
+            if (pm.Status != PaymentMethodStatus.Ativo)
+                throw new BusinessException("payment_method_inactive",
+                    $"A forma de pagamento {pm.Name} está desativada.", field: "PaymentMethodId");
+
             if (pm.Type == PaymentMethodType.Cash || pm.Type == PaymentMethodType.Pix)
             {
                 payment.Installments = 1;
@@ -52,9 +57,25 @@ namespace StoreSyncBack.Services
                 payment.SurchargeAmount = 0;
             }
 
-            if (payment.SurchargeApplied && payment.SurchargeAmount > 0)
+            var taxa = payment.SurchargeApplied && payment.SurchargeAmount > 0 ? payment.SurchargeAmount : 0m;
+
+            // Só dinheiro gera troco: os demais meios não podem passar do que falta pagar (com a taxa repassada, se houver).
+            if (pm.Type != PaymentMethodType.Cash)
             {
-                sale.Addition += payment.SurchargeAmount;
+                var jaPago = await _repo.GetTotalPaidBySaleIdAsync(sale.SaleId);
+                var restante = Math.Max(0m, sale.TotalAmount + taxa - jaPago);
+                if (payment.Amount > restante)
+                    throw new BusinessException("change_without_cash",
+                            $"{pm.TypeLabel} não pode passar do valor restante ({Formatacao.Reais(restante)}). Só pagamento em dinheiro gera troco.",
+                            field: "Amount")
+                        .With("remaining", restante);
+            }
+
+            if (taxa > 0)
+            {
+                // A taxa repassada vira acréscimo e entra no total (total = itens − desconto + acréscimo).
+                sale.Addition += taxa;
+                sale.TotalAmount += taxa;
                 await _saleRepo.UpdateSaleAsync(sale);
             }
 
@@ -77,7 +98,9 @@ namespace StoreSyncBack.Services
 
             if (payment.SurchargeApplied && payment.SurchargeAmount > 0)
             {
-                sale.Addition = Math.Max(0, sale.Addition - payment.SurchargeAmount);
+                var retirar = Math.Min(sale.Addition, payment.SurchargeAmount);
+                sale.Addition -= retirar;
+                sale.TotalAmount -= retirar;
                 await _saleRepo.UpdateSaleAsync(sale);
             }
 

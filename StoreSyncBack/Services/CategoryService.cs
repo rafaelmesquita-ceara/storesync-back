@@ -1,11 +1,11 @@
 using Npgsql;
 using SharedModels;
 using SharedModels.Interfaces;
-using StoreSyncBack.Repositories; // só se precisar tipos concretos, senão remova
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Services
 {
-    public class CategoryService : ICategoryService
+    public class CategoryService : ICategoryService, ICategoryQueryService
     {
         private readonly ICategoryRepository _repo;
 
@@ -17,6 +17,12 @@ namespace StoreSyncBack.Services
         public Task<PaginatedResult<Category>> GetAllCategoriesAsync(int limit = 50, int offset = 0)
         {
             return _repo.GetAllCategoriesAsync(limit, offset);
+        }
+
+        public Task<PaginatedResult<Category>> SearchCategoriesAsync(CategoryFilter filter, int limit = 50, int offset = 0)
+        {
+            filter.Search = FiltroValidacao.Busca(filter.Search);
+            return _repo.SearchCategoriesAsync(filter, limit, offset);
         }
 
         public Task<Category?> GetCategoryByIdAsync(Guid categoryId)
@@ -68,12 +74,22 @@ namespace StoreSyncBack.Services
             }
         }
 
-        public Task<int> DeleteCategoryAsync(Guid categoryId)
+        public async Task<int> DeleteCategoryAsync(Guid categoryId)
         {
             if (categoryId == Guid.Empty)
                 throw new ArgumentException("CategoryId inválido", nameof(categoryId));
 
-            return _repo.DeleteCategoryAsync(categoryId);
+            // A FK é ON DELETE SET NULL: sem esta checagem, excluir a categoria deixaria os produtos sem categoria.
+            var produtos = await _repo.CountProductsByCategoryAsync(categoryId);
+            if (produtos > 0)
+            {
+                var texto = produtos == 1 ? "1 produto vinculado" : $"{produtos} produtos vinculados";
+                throw new BusinessException("category_in_use",
+                        $"Esta categoria tem {texto}. Mova os produtos para outra categoria antes de excluir.")
+                    .With("productCount", produtos);
+            }
+
+            return await _repo.DeleteCategoryAsync(categoryId);
         }
     }
 }

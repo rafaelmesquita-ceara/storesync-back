@@ -72,6 +72,96 @@ namespace StoreSyncBack.Repositories
             };
         }
 
+        public async Task<PaginatedResult<Finance>> SearchFinanceAsync(FinanceFilter filter, DateTime today, int limit, int offset)
+        {
+            var hoje = today.Date;
+            var f = new SqlFiltro()
+                .Busca(filter.Search, new[] { "reference", "description" })
+                .Periodo("due_date", filter.From, filter.To);
+            if (filter.Type.HasValue) f.E("type = @Type", "Type", filter.Type.Value);
+            if (filter.Status is { Count: > 0 }) f.E("status = ANY(@Status)", "Status", filter.Status.Distinct().ToArray());
+
+            // Atalhos dos cards: só títulos em aberto
+            switch (filter.Prazo)
+            {
+                case FinancePrazo.Vencidos:
+                    f.E($"status = {FinanceStatus.Aberto}").E("due_date < @Hoje", "Hoje", hoje);
+                    break;
+                case FinancePrazo.Hoje:
+                    f.E($"status = {FinanceStatus.Aberto}").E("due_date >= @Hoje", "Hoje", hoje).E("due_date < @Amanha", "Amanha", hoje.AddDays(1));
+                    break;
+                case FinancePrazo.Proximos7Dias:
+                    f.E($"status = {FinanceStatus.Aberto}").E("due_date >= @Amanha", "Amanha", hoje.AddDays(1)).E("due_date < @Limite", "Limite", hoje.AddDays(8));
+                    break;
+            }
+
+            // Só em aberto → o que vence primeiro no topo; senão, mais recentes primeiro
+            var soAbertos = filter.Prazo != null || (filter.Status is { Count: > 0 } && filter.Status.All(s => s == FinanceStatus.Aberto));
+            var ordem = soAbertos ? "due_date ASC, created_at ASC" : "due_date DESC, created_at DESC";
+
+            var totalCount = await _db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM finance {f.Where};", f.Params);
+
+            f.Params.Add("Limit", limit);
+            f.Params.Add("Offset", offset);
+            var result = await _db.QueryAsync<Finance>($@"
+                SELECT {SelectColumns}
+                FROM finance
+                {f.Where}
+                ORDER BY {ordem}
+                LIMIT @Limit OFFSET @Offset;", f.Params);
+
+            return new PaginatedResult<Finance>
+            {
+                Items = result,
+                TotalCount = totalCount,
+                Limit = limit,
+                Offset = offset
+            };
+        }
+
+        private sealed class FinanceSummaryRow
+        {
+            public int VencidosCount { get; set; }
+            public decimal VencidosTotal { get; set; }
+            public int HojeCount { get; set; }
+            public decimal HojeTotal { get; set; }
+            public int ProximosCount { get; set; }
+            public decimal ProximosTotal { get; set; }
+            public int AbertoCount { get; set; }
+            public decimal AbertoTotal { get; set; }
+        }
+
+        public async Task<FinanceSummary> GetFinanceSummaryAsync(int? type, DateTime today)
+        {
+            var hoje = today.Date;
+            var f = new SqlFiltro().E($"status = {FinanceStatus.Aberto}");
+            if (type.HasValue) f.E("type = @Type", "Type", type.Value);
+            f.Params.Add("Hoje", hoje);
+            f.Params.Add("Amanha", hoje.AddDays(1));
+            f.Params.Add("Limite", hoje.AddDays(8));
+
+            var row = await _db.QuerySingleAsync<FinanceSummaryRow>($@"
+                SELECT
+                    COUNT(*) FILTER (WHERE due_date < @Hoje)::int AS VencidosCount,
+                    COALESCE(SUM(amount) FILTER (WHERE due_date < @Hoje), 0) AS VencidosTotal,
+                    COUNT(*) FILTER (WHERE due_date >= @Hoje AND due_date < @Amanha)::int AS HojeCount,
+                    COALESCE(SUM(amount) FILTER (WHERE due_date >= @Hoje AND due_date < @Amanha), 0) AS HojeTotal,
+                    COUNT(*) FILTER (WHERE due_date >= @Amanha AND due_date < @Limite)::int AS ProximosCount,
+                    COALESCE(SUM(amount) FILTER (WHERE due_date >= @Amanha AND due_date < @Limite), 0) AS ProximosTotal,
+                    COUNT(*)::int AS AbertoCount,
+                    COALESCE(SUM(amount), 0) AS AbertoTotal
+                FROM finance
+                {f.Where};", f.Params);
+
+            return new FinanceSummary
+            {
+                Vencidos = new FinanceSummaryBucket { Count = row.VencidosCount, Total = row.VencidosTotal },
+                Hoje = new FinanceSummaryBucket { Count = row.HojeCount, Total = row.HojeTotal },
+                Proximos7Dias = new FinanceSummaryBucket { Count = row.ProximosCount, Total = row.ProximosTotal },
+                EmAberto = new FinanceSummaryBucket { Count = row.AbertoCount, Total = row.AbertoTotal },
+            };
+        }
+
         public async Task<Finance?> GetFinanceByIdAsync(Guid financeId)
         {
             var sql = $@"

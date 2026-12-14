@@ -11,9 +11,9 @@ namespace StoreSyncFront.Services;
 
 public class PaymentMethodService(IApiService apiService) : IPaymentMethodService
 {
-    public async Task<IEnumerable<PaymentMethod>> GetAllAsync()
+    public async Task<IEnumerable<PaymentMethod>> GetAllAsync(bool includeInactive = false)
     {
-        Response response = await apiService.GetAsync("/api/PaymentMethods");
+        Response response = await apiService.GetAsync(includeInactive ? "/api/PaymentMethods?includeInactive=true" : "/api/PaymentMethods");
         if (response.IsSuccess())
             return JsonConvert.DeserializeObject<List<PaymentMethod>>(response.Body) ?? new List<PaymentMethod>();
 
@@ -84,5 +84,12 @@ public class PaymentMethodService(IApiService apiService) : IPaymentMethodServic
 
         SnackBarService.SendError("Erro ao remover taxa: " + response.Body);
         return 1;
+    }
+
+    public async Task ReorderAsync(IReadOnlyList<Guid> orderedIds)
+    {
+        Response response = await apiService.PutAsync("/api/PaymentMethods/order", JsonContent.Create(orderedIds));
+        if (!response.IsSuccess())
+            SnackBarService.SendError("Erro ao reordenar formas de pagamento: " + response.Body);
     }
 }

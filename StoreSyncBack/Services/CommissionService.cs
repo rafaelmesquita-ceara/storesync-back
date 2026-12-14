@@ -3,7 +3,7 @@ using SharedModels.Interfaces;
 
 namespace StoreSyncBack.Services
 {
-    public class CommissionService : ICommissionService
+    public class CommissionService : ICommissionService, ICommissionQueryService
     {
         private readonly ICommissionRepository _repo;
         private readonly ISaleRepository _saleRepo;
@@ -18,6 +18,13 @@ namespace StoreSyncBack.Services
 
         public Task<PaginatedResult<Commission>> GetAllCommissionsAsync(int limit = 50, int offset = 0)
             => _repo.GetAllCommissionsAsync(limit, offset);
+
+        public Task<PaginatedResult<Commission>> SearchCommissionsAsync(CommissionFilter filter, int limit = 50, int offset = 0)
+        {
+            filter.Search = FiltroValidacao.Busca(filter.Search);
+            FiltroValidacao.Periodo(filter.From, filter.To);
+            return _repo.SearchCommissionsAsync(filter, limit, offset);
+        }
 
         public Task<Commission?> GetCommissionByIdAsync(Guid commissionId)
             => _repo.GetCommissionByIdAsync(commissionId);

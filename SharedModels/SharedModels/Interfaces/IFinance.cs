@@ -2,6 +2,8 @@ namespace SharedModels.Interfaces;
 
 public interface IFinanceRepository
 {
+    Task<PaginatedResult<Finance>> SearchFinanceAsync(FinanceFilter filter, DateTime today, int limit, int offset);
+    Task<FinanceSummary> GetFinanceSummaryAsync(int? type, DateTime today);
     Task<PaginatedResult<Finance>> GetAllFinanceAsync(int limit = 50, int offset = 0);
     Task<PaginatedResult<Finance>> GetAllByTypeAsync(int type, int limit = 50, int offset = 0);
     Task<Finance?> GetFinanceByIdAsync(Guid financeId);

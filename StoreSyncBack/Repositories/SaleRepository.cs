@@ -14,12 +14,42 @@ namespace StoreSyncBack.Repositories
             _db = db;
         }
 
-        public async Task<PaginatedResult<Sale>> GetAllSalesAsync(int limit = 50, int offset = 0)
-        {
-            var countSql = "SELECT COUNT(*) FROM sale;";
-            var totalCount = await _db.ExecuteScalarAsync<int>(countSql);
+        public Task<PaginatedResult<Sale>> GetAllSalesAsync(int limit = 50, int offset = 0)
+            => SearchSalesAsync(new SaleFilter(), limit, offset);
 
-            var sql = @"
+        private static readonly Dictionary<string, string> SaleSorts = new()
+        {
+            ["date"] = "s.sale_date ASC, s.created_at ASC",
+            ["-date"] = "s.sale_date DESC, s.created_at DESC",
+            ["total"] = "s.total_amount ASC, s.sale_date DESC",
+            ["-total"] = "s.total_amount DESC, s.sale_date DESC",
+        };
+
+        private static SqlFiltro MontarFiltro(SaleFilter filter)
+        {
+            var f = new SqlFiltro()
+                .Busca(filter.Search, new[] { "s.referencia", "c.name" })
+                .Periodo("s.sale_date", filter.From, filter.To);
+            if (filter.Status.HasValue) f.E("s.status = @Status", "Status", filter.Status.Value);
+            if (filter.EmployeeId.HasValue) f.E("s.employee_id = @EmployeeId", "EmployeeId", filter.EmployeeId.Value);
+            if (filter.ClientId.HasValue) f.E("s.client_id = @ClientId", "ClientId", filter.ClientId.Value);
+            if (filter.CaixaId.HasValue) f.E("s.caixa_id = @CaixaId", "CaixaId", filter.CaixaId.Value);
+            return f;
+        }
+
+        public async Task<PaginatedResult<Sale>> SearchSalesAsync(SaleFilter filter, int limit, int offset)
+        {
+            var f = MontarFiltro(filter);
+            f.Params.Add("Limit", limit);
+            f.Params.Add("Offset", offset);
+
+            var totalCount = await _db.ExecuteScalarAsync<int>($@"
+                SELECT COUNT(*)
+                FROM sale s
+                LEFT JOIN client c ON c.client_id = s.client_id
+                {f.Where};", f.Params);
+
+            var sql = $@"
                 SELECT
                     s.sale_id AS SaleId,
                     s.referencia AS Referencia,
@@ -40,22 +70,31 @@ namespace StoreSyncBack.Repositories
                     e.cpf AS Cpf,
                     e.role AS Role,
                     e.commission_rate AS CommissionRate,
-                    e.created_at AS CreatedAt
+                    e.created_at AS CreatedAt,
+                    TRUE AS _splitClient,
+                    c.client_id AS ClientId,
+                    c.reference AS Reference,
+                    c.name AS Name,
+                    c.status AS Status
                 FROM sale s
                 JOIN employee e ON s.employee_id = e.employee_id
-                ORDER BY s.sale_date DESC
+                LEFT JOIN client c ON c.client_id = s.client_id
+                {f.Where}
+                ORDER BY {SqlFiltro.OrderBy(filter.Sort, SaleSorts, SaleSorts["-date"])}
                 LIMIT @Limit OFFSET @Offset;
             ";
 
-            var sales = await _db.QueryAsync<Sale, Employee, Sale>(
+            var sales = await _db.QueryAsync<Sale, Employee, Client, Sale>(
                 sql,
-                (sale, employee) =>
+                (sale, employee, client) =>
                 {
                     sale.Employee = employee;
+                    if (client != null && client.ClientId != Guid.Empty)
+                        sale.Client = client;
                     return sale;
                 },
-                new { Limit = limit, Offset = offset },
-                splitOn: "Name"
+                f.Params,
+                splitOn: "Name,_splitClient"
             );
 
             return new PaginatedResult<Sale>
@@ -65,6 +104,22 @@ namespace StoreSyncBack.Repositories
                 Limit = limit,
                 Offset = offset
             };
+        }
+
+        public async Task<SaleSummary> GetSalesSummaryAsync(SaleFilter filter)
+        {
+            var f = MontarFiltro(filter);
+            var resumo = await _db.QuerySingleAsync<SaleSummary>($@"
+                SELECT
+                    COUNT(*) FILTER (WHERE s.status <> {SaleStatus.Cancelada})::int AS Count,
+                    COALESCE(SUM(s.total_amount) FILTER (WHERE s.status <> {SaleStatus.Cancelada}), 0) AS Total,
+                    COUNT(*) FILTER (WHERE s.status = {SaleStatus.Cancelada})::int AS Canceladas
+                FROM sale s
+                LEFT JOIN client c ON c.client_id = s.client_id
+                {f.Where};", f.Params);
+
+            resumo.TicketMedio = resumo.Count == 0 ? 0m : Math.Round(resumo.Total / resumo.Count, 2);
+            return resumo;
         }
 
         public async Task<Sale?> GetSaleByIdAsync(Guid saleId)

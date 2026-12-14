@@ -19,6 +19,71 @@ namespace StoreSyncBack.Tests.Unit.Services
             _service = new PaymentMethodService(_repoMock.Object);
         }
 
+        #region Listagem, status e ordem no PDV (K7/K8)
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task GetAllAsync_RepassaFiltroDeInativas(bool incluirInativas)
+        {
+            _repoMock.Setup(r => r.GetAllAsync(incluirInativas)).ReturnsAsync(new List<PaymentMethod>());
+
+            await _service.GetAllAsync(incluirInativas);
+
+            _repoMock.Verify(r => r.GetAllAsync(incluirInativas), Times.Once);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_StatusInvalido_LancaArgumentException()
+        {
+            var pm = TestData.CreatePaymentMethod();
+            pm.Status = 7;
+            _repoMock.Setup(r => r.GetByIdAsync(pm.PaymentMethodId)).ReturnsAsync(pm);
+
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.UpdateAsync(pm));
+        }
+
+        private List<PaymentMethod> ArrangeFormas(int quantidade)
+        {
+            var formas = Enumerable.Range(0, quantidade).Select(_ => TestData.CreatePaymentMethod()).ToList();
+            _repoMock.Setup(r => r.GetAllAsync(true)).ReturnsAsync(formas);
+            return formas;
+        }
+
+        [Fact]
+        public async Task ReorderAsync_ListaCompleta_GravaNaOrdemRecebida()
+        {
+            var formas = ArrangeFormas(3);
+            var novaOrdem = new List<Guid> { formas[2].PaymentMethodId, formas[0].PaymentMethodId, formas[1].PaymentMethodId };
+
+            await _service.ReorderAsync(novaOrdem);
+
+            _repoMock.Verify(r => r.UpdateSortOrderAsync(It.Is<IReadOnlyList<Guid>>(ids => ids.SequenceEqual(novaOrdem))), Times.Once);
+        }
+
+        [Fact]
+        public async Task ReorderAsync_IdRepetido_LancaArgumentException()
+        {
+            var formas = ArrangeFormas(2);
+            var ordem = new List<Guid> { formas[0].PaymentMethodId, formas[0].PaymentMethodId };
+
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.ReorderAsync(ordem));
+            _repoMock.Verify(r => r.UpdateSortOrderAsync(It.IsAny<IReadOnlyList<Guid>>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task ReorderAsync_ListaIncompletaOuComIdDesconhecido_LancaArgumentException()
+        {
+            var formas = ArrangeFormas(3);
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                _service.ReorderAsync(new List<Guid> { formas[0].PaymentMethodId, formas[1].PaymentMethodId }));
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                _service.ReorderAsync(new List<Guid> { formas[0].PaymentMethodId, formas[1].PaymentMethodId, Guid.NewGuid() }));
+        }
+
+        #endregion
+
         #region CreateAsync
 
         [Fact]
@@ -117,7 +182,10 @@ namespace StoreSyncBack.Tests.Unit.Services
             var id = Guid.NewGuid();
             _repoMock.Setup(r => r.IsUsedInSalesAsync(id)).ReturnsAsync(true);
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.DeleteAsync(id));
+            var act = () => _service.DeleteAsync(id);
+
+            (await act.Should().ThrowAsync<StoreSyncBack.Errors.BusinessException>()).Which.Code.Should().Be("payment_method_in_use");
+            _repoMock.Verify(r => r.DeleteAsync(It.IsAny<Guid>()), Times.Never);
         }
 
         [Fact]

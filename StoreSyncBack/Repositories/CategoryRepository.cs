@@ -14,17 +14,23 @@ namespace StoreSyncBack.Repositories
             _db = db;
         }
 
-        public async Task<PaginatedResult<Category>> GetAllCategoriesAsync(int limit = 50, int offset = 0)
-        {
-            var countSql = "SELECT COUNT(*) FROM category;";
-            var totalCount = await _db.ExecuteScalarAsync<int>(countSql);
+        public Task<PaginatedResult<Category>> GetAllCategoriesAsync(int limit = 50, int offset = 0)
+            => SearchCategoriesAsync(new CategoryFilter(), limit, offset);
 
-            var sql = @"SELECT category_id AS CategoryId, name AS Name, created_at AS CreatedAt
-                        FROM category
-                        ORDER BY name
-                        LIMIT @Limit OFFSET @Offset;";
-            
-            var result = await _db.QueryAsync<Category>(sql, new { Limit = limit, Offset = offset });
+        public async Task<PaginatedResult<Category>> SearchCategoriesAsync(CategoryFilter filter, int limit, int offset)
+        {
+            var f = new SqlFiltro().Busca(filter.Search, new[] { "c.name" });
+            var totalCount = await _db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM category c {f.Where};", f.Params);
+
+            f.Params.Add("Limit", limit);
+            f.Params.Add("Offset", offset);
+            var result = await _db.QueryAsync<Category>($@"
+                SELECT c.category_id AS CategoryId, c.name AS Name, c.created_at AS CreatedAt,
+                       (SELECT COUNT(*) FROM product p WHERE p.category_id = c.category_id)::int AS ProductCount
+                FROM category c
+                {f.Where}
+                ORDER BY c.name
+                LIMIT @Limit OFFSET @Offset;", f.Params);
 
             return new PaginatedResult<Category>
             {
@@ -74,6 +80,12 @@ namespace StoreSyncBack.Repositories
             var sql = "DELETE FROM category WHERE category_id = @Id;";
             var affected = await _db.ExecuteAsync(sql, new { Id = categoryId });
             return affected;
+        }
+
+        public async Task<int> CountProductsByCategoryAsync(Guid categoryId)
+        {
+            var sql = "SELECT COUNT(*) FROM product WHERE category_id = @Id;";
+            return await _db.ExecuteScalarAsync<int>(sql, new { Id = categoryId });
         }
     }
 }

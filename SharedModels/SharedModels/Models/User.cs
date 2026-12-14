@@ -9,6 +9,10 @@ public class User
     public Guid? EmployeeId { get; set; }
     public Employee? Employee { get; set; }
     public string? Token { get; set; }
+
+    // Preenchidos só no login/refresh: sessão longa do app (o desktop pode ignorar).
+    public string? RefreshToken { get; set; }
+    public DateTime? RefreshTokenExpiresAt { get; set; }
 }
 
 public class UserChangePasswordDto

@@ -23,5 +23,12 @@ public class Caixa
     public List<Sale>? Vendas { get; set; }
     public List<MovimentacaoCaixa>? Movimentacoes { get; set; }
 
+    // Calculados pelo serviço (não persistidos): dinheiro que deve estar na gaveta.
+    public decimal? TotalDinheiroLiquido { get; set; }
+    public decimal? SaldoEsperado { get; set; }
+    public List<CaixaTotalFormaPagamento>? TotaisPorFormaPagamento { get; set; }
+
+    public string? ObservacaoFechamento { get; set; }
+
     public string StatusLabel => Status == CaixaStatus.Aberto ? "Aberto" : "Fechado";
 }

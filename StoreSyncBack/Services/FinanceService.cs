@@ -3,7 +3,7 @@ using SharedModels.Interfaces;
 
 namespace StoreSyncBack.Services
 {
-    public class FinanceService : IFinanceService
+    public class FinanceService : IFinanceService, IFinanceQueryService
     {
         private readonly IFinanceRepository _repo;
 
@@ -49,6 +49,27 @@ namespace StoreSyncBack.Services
 
             return await _repo.CreateFinanceAsync(finance);
         }
+
+        public Task<PaginatedResult<Finance>> SearchFinanceAsync(FinanceFilter filter, int limit = 50, int offset = 0)
+        {
+            filter.Search = FiltroValidacao.Busca(filter.Search);
+            FiltroValidacao.Periodo(filter.From, filter.To);
+            ValidarTipo(filter.Type);
+            foreach (var status in filter.Status ?? new List<int>())
+                FiltroValidacao.Status(status, "status", FinanceStatus.Aberto, FinanceStatus.Liquidado, FinanceStatus.LiquidadoParcialmente);
+            filter.Prazo = FiltroValidacao.Opcao(filter.Prazo, FinancePrazo.Todos, "prazo");
+
+            return _repo.SearchFinanceAsync(filter, BrazilDateTime.Now.Date, limit, offset);
+        }
+
+        public Task<FinanceSummary> GetFinanceSummaryAsync(int? type)
+        {
+            ValidarTipo(type);
+            return _repo.GetFinanceSummaryAsync(type, BrazilDateTime.Now.Date);
+        }
+
+        private static void ValidarTipo(int? type) =>
+            FiltroValidacao.Status(type, "type", FinanceType.Pagar, FinanceType.Receber);
 
         public async Task<int> UpdateFinanceAsync(Finance finance)
         {

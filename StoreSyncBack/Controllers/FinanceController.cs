@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
@@ -17,17 +18,19 @@ namespace StoreSyncBack.Controllers
             _logger = logger;
         }
 
+        /// <summary>Lista com filtros: type, status (pode repetir), from/to (vencimento), search (referência ou descrição), prazo (vencidos|hoje|proximos7).</summary>
         [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] int? type, [FromQuery] int limit = 50, [FromQuery] int offset = 0)
+        public async Task<IActionResult> GetAll([FromQuery] FinanceFilter filter, [FromServices] IFinanceQueryService queries,
+            [FromQuery] int limit = 50, [FromQuery] int offset = 0)
         {
-            if (type.HasValue)
-            {
-                var filtered = await _service.GetAllByTypeAsync(type.Value, limit, offset);
-                return Ok(filtered);
-            }
+            return Ok(await queries.SearchFinanceAsync(filter, limit, offset));
+        }
 
-            var list = await _service.GetAllFinanceAsync(limit, offset);
-            return Ok(list);
+        /// <summary>Cards da visão: vencidos, vence hoje, próximos 7 dias e total em aberto (só títulos Abertos).</summary>
+        [HttpGet("summary")]
+        public async Task<IActionResult> GetSummary([FromQuery] int? type, [FromServices] IFinanceQueryService queries)
+        {
+            return Ok(await queries.GetFinanceSummaryAsync(type));
         }
 
         [HttpGet("{id:guid}")]
@@ -41,24 +44,11 @@ namespace StoreSyncBack.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] Finance finance)
         {
-            try
-            {
-                var affected = await _service.CreateFinanceAsync(finance);
-                if (affected <= 0)
-                    return BadRequest("Não foi possível criar o registro financeiro.");
+            var affected = await _service.CreateFinanceAsync(finance);
+            if (affected <= 0)
+                return BadRequest("Não foi possível criar o registro financeiro.");
 
-                return CreatedAtAction(nameof(GetById), new { id = finance.FinanceId }, finance);
-            }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação CreateFinance inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao criar registro financeiro");
-                return StatusCode(500, "Erro interno.");
-            }
+            return CreatedAtAction(nameof(GetById), new { id = finance.FinanceId }, finance);
         }
 
         [HttpPut("{id:guid}")]
@@ -67,22 +57,9 @@ namespace StoreSyncBack.Controllers
             if (id != finance.FinanceId)
                 return BadRequest("Id do caminho diferente do corpo.");
 
-            try
-            {
-                var affected = await _service.UpdateFinanceAsync(finance);
-                if (affected <= 0) return NotFound();
-                return NoContent();
-            }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação UpdateFinance inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao atualizar registro financeiro");
-                return StatusCode(500, "Erro interno.");
-            }
+            var affected = await _service.UpdateFinanceAsync(finance);
+            if (affected <= 0) return NotFound();
+            return NoContent();
         }
 
         [HttpDelete("{id:guid}")]
@@ -94,7 +71,7 @@ namespace StoreSyncBack.Controllers
                 if (affected <= 0) return NotFound();
                 return NoContent();
             }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 _logger.LogWarning(ex, "Operação inválida ao deletar finance");
                 return BadRequest(ex.Message);
@@ -103,11 +80,6 @@ namespace StoreSyncBack.Controllers
             {
                 _logger.LogWarning(ex, "Finance não encontrado ao deletar");
                 return NotFound(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao deletar registro financeiro");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -119,12 +91,7 @@ namespace StoreSyncBack.Controllers
                 await _service.SettleAsync(id, request.SettledAmount, request.Note);
                 return NoContent();
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação Settle inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 _logger.LogWarning(ex, "Operação inválida ao liquidar finance");
                 return BadRequest(ex.Message);
@@ -133,11 +100,6 @@ namespace StoreSyncBack.Controllers
             {
                 _logger.LogWarning(ex, "Finance não encontrado ao liquidar");
                 return NotFound(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao liquidar registro financeiro");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -149,12 +111,7 @@ namespace StoreSyncBack.Controllers
                 await _service.CancelSettlementAsync(id);
                 return NoContent();
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação CancelSettlement inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 _logger.LogWarning(ex, "Operação inválida ao cancelar liquidação");
                 return BadRequest(ex.Message);
@@ -163,11 +120,6 @@ namespace StoreSyncBack.Controllers
             {
                 _logger.LogWarning(ex, "Finance não encontrado ao cancelar liquidação");
                 return NotFound(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao cancelar liquidação");
-                return StatusCode(500, "Erro interno.");
             }
         }
     }

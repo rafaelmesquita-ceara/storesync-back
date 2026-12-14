@@ -195,7 +195,8 @@ namespace StoreSyncBack.Repositories
                     quantity = @Quantity,
                     discount = @Discount,
                     addition = @Addition,
-                    total_price = @TotalPrice
+                    total_price = @TotalPrice,
+                    cost_price = @CostPrice
                 WHERE sale_item_id = @SaleItemId;
             ";
 
@@ -206,6 +207,7 @@ namespace StoreSyncBack.Repositories
                 saleItem.Discount,
                 saleItem.Addition,
                 saleItem.TotalPrice,
+                saleItem.CostPrice,
                 saleItem.SaleItemId
             });
 

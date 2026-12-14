@@ -1,5 +1,6 @@
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Services
 {
@@ -12,9 +13,9 @@ namespace StoreSyncBack.Services
             _repo = repo;
         }
 
-        public Task<IEnumerable<PaymentMethod>> GetAllAsync()
+        public Task<IEnumerable<PaymentMethod>> GetAllAsync(bool includeInactive = false)
         {
-            return _repo.GetAllAsync();
+            return _repo.GetAllAsync(includeInactive);
         }
 
         public Task<PaymentMethod?> GetByIdAsync(Guid id)
@@ -56,6 +57,9 @@ namespace StoreSyncBack.Services
             if (existing == null)
                 throw new ArgumentException("Forma de pagamento não encontrada.");
 
+            if (pm.Status != PaymentMethodStatus.Ativo && pm.Status != PaymentMethodStatus.Inativo)
+                throw new ArgumentException("Status inválido. Use 1 (ativa) ou 0 (inativa).", nameof(pm.Status));
+
             if ((pm.Type == PaymentMethodType.Cash || pm.Type == PaymentMethodType.Pix) &&
                 existing.Rates != null && existing.Rates.Count > 0)
             {
@@ -69,7 +73,8 @@ namespace StoreSyncBack.Services
         {
             var inUse = await _repo.IsUsedInSalesAsync(id);
             if (inUse)
-                throw new InvalidOperationException("Esta forma de pagamento está associada a vendas e não pode ser excluída. Você pode inativá-la.");
+                throw new BusinessException("payment_method_in_use",
+                    "Esta forma de pagamento já foi usada em vendas e não pode ser excluída. Desative-a para tirá-la do PDV.");
 
             return await _repo.DeleteAsync(id);
         }
@@ -101,6 +106,22 @@ namespace StoreSyncBack.Services
         public async Task<int> DeleteRateAsync(Guid methodId, Guid rateId)
         {
             return await _repo.DeleteRateAsync(rateId);
+        }
+
+        public async Task ReorderAsync(IReadOnlyList<Guid> orderedIds)
+        {
+            if (orderedIds == null || orderedIds.Count == 0)
+                throw new ArgumentException("Informe a ordem das formas de pagamento.", nameof(orderedIds));
+
+            if (orderedIds.Distinct().Count() != orderedIds.Count)
+                throw new ArgumentException("A ordem tem formas de pagamento repetidas.", nameof(orderedIds));
+
+            // Exige a lista completa (ativas e inativas) para não deixar posições ambíguas.
+            var todas = (await _repo.GetAllAsync(includeInactive: true)).Select(p => p.PaymentMethodId).ToHashSet();
+            if (!todas.SetEquals(orderedIds))
+                throw new ArgumentException("Envie todas as formas de pagamento cadastradas, cada uma uma vez.", nameof(orderedIds));
+
+            await _repo.UpdateSortOrderAsync(orderedIds);
         }
     }
 }

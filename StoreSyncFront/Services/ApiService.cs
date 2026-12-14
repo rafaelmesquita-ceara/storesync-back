@@ -43,8 +43,8 @@ public class ApiService(HttpClient httpClient) : IApiService
 
     private void CheckAuthorization(HttpResponseMessage response)
     {
-        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized || 
-            response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        // Só 401 (sessão inválida) desloga. 403 = sem permissão para a ação: a tela mostra a mensagem.
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {
             OnUnauthorized?.Invoke();
         }

@@ -23,6 +23,87 @@ namespace StoreSyncBack.Tests.Unit.Services
             _service = new SaleItemService(_repoMock.Object, _saleRepoMock.Object, _productRepoMock.Object);
         }
 
+        #region UpdateSaleItemAsync
+
+        private (Sale sale, Product product, SaleItem existing) ArrangeUpdate(int saleStatus = SaleStatus.Aberta, int stock = 10, decimal price = 10m)
+        {
+            var sale = TestData.CreateSale(status: saleStatus);
+            var product = TestData.CreateProduct(price: price, stock: stock, costPrice: 4m);
+            var existing = TestData.CreateSaleItem(quantity: 1);
+            existing.SaleId = sale.SaleId;
+            existing.ProductId = product.ProductId;
+
+            _repoMock.Setup(r => r.GetSaleItemByIdAsync(existing.SaleItemId)).ReturnsAsync(existing);
+            _saleRepoMock.Setup(r => r.GetSaleByIdAsync(sale.SaleId)).ReturnsAsync(sale);
+            _productRepoMock.Setup(r => r.GetProductByIdAsync(product.ProductId)).ReturnsAsync(product);
+            _repoMock.Setup(r => r.UpdateSaleItemAsync(It.IsAny<SaleItem>())).ReturnsAsync(1);
+            return (sale, product, existing);
+        }
+
+        [Fact]
+        public async Task UpdateSaleItemAsync_DadosValidos_RecalculaTotalNoServidor()
+        {
+            var (sale, product, existing) = ArrangeUpdate(price: 10m);
+            var update = new SaleItem
+            {
+                SaleItemId = existing.SaleItemId,
+                ProductId = product.ProductId,
+                Quantity = 3,
+                Discount = 2m,
+                Addition = 1m,
+                TotalPrice = 1m // valor enviado pelo cliente deve ser ignorado
+            };
+
+            await _service.UpdateSaleItemAsync(update);
+
+            _repoMock.Verify(r => r.UpdateSaleItemAsync(It.Is<SaleItem>(i =>
+                i.SaleItemId == existing.SaleItemId &&
+                i.SaleId == sale.SaleId &&
+                i.Quantity == 3 &&
+                i.TotalPrice == 29m)), Times.Once);
+        }
+
+        [Fact]
+        public async Task UpdateSaleItemAsync_VendaNaoAberta_LancaInvalidOperationException()
+        {
+            var (_, product, existing) = ArrangeUpdate(saleStatus: SaleStatus.Finalizada);
+            var update = new SaleItem { SaleItemId = existing.SaleItemId, ProductId = product.ProductId, Quantity = 2 };
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.UpdateSaleItemAsync(update));
+            _repoMock.Verify(r => r.UpdateSaleItemAsync(It.IsAny<SaleItem>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task UpdateSaleItemAsync_QuantidadeAcimaDoEstoque_LancaInvalidOperationException()
+        {
+            var (_, product, existing) = ArrangeUpdate(stock: 4);
+            var update = new SaleItem { SaleItemId = existing.SaleItemId, ProductId = product.ProductId, Quantity = 5 };
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.UpdateSaleItemAsync(update));
+            ex.Message.Should().Contain("4");
+            _repoMock.Verify(r => r.UpdateSaleItemAsync(It.IsAny<SaleItem>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task UpdateSaleItemAsync_ItemNaoEncontrado_LancaArgumentException()
+        {
+            _repoMock.Setup(r => r.GetSaleItemByIdAsync(It.IsAny<Guid>())).ReturnsAsync((SaleItem?)null);
+            var update = new SaleItem { SaleItemId = Guid.NewGuid(), ProductId = Guid.NewGuid(), Quantity = 1 };
+
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.UpdateSaleItemAsync(update));
+        }
+
+        [Fact]
+        public async Task UpdateSaleItemAsync_DescontoMaiorQueOItem_LancaArgumentException()
+        {
+            var (_, product, existing) = ArrangeUpdate(price: 10m);
+            var update = new SaleItem { SaleItemId = existing.SaleItemId, ProductId = product.ProductId, Quantity = 1, Discount = 15m };
+
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.UpdateSaleItemAsync(update));
+        }
+
+        #endregion
+
         #region CreateSaleItemAsync
 
         [Fact]

@@ -3,7 +3,7 @@ using SharedModels.Interfaces;
 
 namespace StoreSyncBack.Services
 {
-    public class ClientService : IClientService
+    public class ClientService : IClientService, IClientQueryService
     {
         private readonly IClientRepository _repo;
 
@@ -15,6 +15,14 @@ namespace StoreSyncBack.Services
         public Task<PaginatedResult<Client>> GetAllClientsAsync(int limit = 50, int offset = 0)
         {
             return _repo.GetAllClientsAsync(limit, offset);
+        }
+
+        public Task<PaginatedResult<Client>> SearchClientsAsync(ClientFilter filter, int limit = 50, int offset = 0)
+        {
+            filter.Search = FiltroValidacao.Busca(filter.Search);
+            FiltroValidacao.Status(filter.Status, "status", ClientStatus.Ativo, ClientStatus.Inativo, ClientStatus.Bloqueado);
+            filter.Sort = FiltroValidacao.Opcao(filter.Sort, ClientFilter.Sorts, "sort");
+            return _repo.SearchClientsAsync(filter, limit, offset);
         }
 
         public Task<Client?> GetClientByIdAsync(Guid clientId)

@@ -14,12 +14,28 @@ namespace StoreSyncBack.Repositories
             _db = db;
         }
 
-        public async Task<PaginatedResult<Client>> GetAllClientsAsync(int limit = 50, int offset = 0)
-        {
-            var countSql = "SELECT COUNT(*) FROM client;";
-            var totalCount = await _db.ExecuteScalarAsync<int>(countSql);
+        public Task<PaginatedResult<Client>> GetAllClientsAsync(int limit = 50, int offset = 0)
+            => SearchClientsAsync(new ClientFilter(), limit, offset);
 
-            var sql = @"
+        private static readonly Dictionary<string, string> ClientSorts = new()
+        {
+            ["name"] = "name ASC",
+            ["-name"] = "name DESC",
+            ["recent"] = "created_at DESC, name ASC",
+        };
+
+        public async Task<PaginatedResult<Client>> SearchClientsAsync(ClientFilter filter, int limit, int offset)
+        {
+            var f = new SqlFiltro().Busca(filter.Search,
+                new[] { "name", "reference", "email" },
+                new[] { "cpf_cnpj", "phone" });
+            if (filter.Status.HasValue) f.E("status = @Status", "Status", filter.Status.Value);
+
+            var totalCount = await _db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM client {f.Where};", f.Params);
+
+            f.Params.Add("Limit", limit);
+            f.Params.Add("Offset", offset);
+            var sql = $@"
                 SELECT
                     client_id           AS ClientId,
                     reference           AS Reference,
@@ -37,10 +53,11 @@ namespace StoreSyncBack.Repositories
                     created_at          AS CreatedAt,
                     updated_at          AS UpdatedAt
                 FROM client
-                ORDER BY name
+                {f.Where}
+                ORDER BY {SqlFiltro.OrderBy(filter.Sort, ClientSorts, ClientSorts["name"])}
                 LIMIT @Limit OFFSET @Offset;
             ";
-            var result = await _db.QueryAsync<Client>(sql, new { Limit = limit, Offset = offset });
+            var result = await _db.QueryAsync<Client>(sql, f.Params);
 
             return new PaginatedResult<Client>
             {

@@ -14,7 +14,7 @@ namespace StoreSyncBack.Repositories
             _db = db;
         }
 
-        public async Task<IEnumerable<PaymentMethod>> GetAllAsync()
+        public async Task<IEnumerable<PaymentMethod>> GetAllAsync(bool includeInactive = false)
         {
             var sqlMethods = @"
                 SELECT
@@ -22,14 +22,15 @@ namespace StoreSyncBack.Repositories
                     name              AS Name,
                     type              AS Type,
                     status            AS Status,
+                    sort_order        AS SortOrder,
                     created_at        AS CreatedAt,
                     updated_at        AS UpdatedAt
                 FROM payment_method
-                WHERE status = 1
-                ORDER BY name;
+                WHERE (@IncludeInactive OR status = 1)
+                ORDER BY sort_order, name;
             ";
 
-            var methods = (await _db.QueryAsync<PaymentMethod>(sqlMethods)).ToList();
+            var methods = (await _db.QueryAsync<PaymentMethod>(sqlMethods, new { IncludeInactive = includeInactive })).ToList();
 
             if (methods.Count == 0)
                 return methods;
@@ -64,6 +65,7 @@ namespace StoreSyncBack.Repositories
                     name              AS Name,
                     type              AS Type,
                     status            AS Status,
+                    sort_order        AS SortOrder,
                     created_at        AS CreatedAt,
                     updated_at        AS UpdatedAt
                 FROM payment_method
@@ -87,8 +89,10 @@ namespace StoreSyncBack.Repositories
             pm.UpdatedAt = BrazilDateTime.Now;
 
             var sql = @"
-                INSERT INTO payment_method (payment_method_id, name, type, status, created_at, updated_at)
-                VALUES (@PaymentMethodId, @Name, @Type, @Status, @CreatedAt, @UpdatedAt);
+                INSERT INTO payment_method (payment_method_id, name, type, status, sort_order, created_at, updated_at)
+                VALUES (@PaymentMethodId, @Name, @Type, @Status,
+                        (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM payment_method),
+                        @CreatedAt, @UpdatedAt);
             ";
 
             await _db.ExecuteAsync(sql, pm);
@@ -114,12 +118,11 @@ namespace StoreSyncBack.Repositories
         public async Task<int> DeleteAsync(Guid id)
         {
             var sql = @"
-                UPDATE payment_method
-                SET status = 0, updated_at = @UpdatedAt
-                WHERE payment_method_id = @Id;
+                DELETE FROM payment_method WHERE payment_method_id = @Id;
             ";
 
-            return await _db.ExecuteAsync(sql, new { Id = id, UpdatedAt = BrazilDateTime.Now });
+            // Exclusão física: o service só chama quando a forma nunca foi usada em venda (taxas saem em cascata).
+            return await _db.ExecuteAsync(sql, new { Id = id });
         }
 
         public async Task<bool> IsUsedInSalesAsync(Guid id)
@@ -167,6 +170,20 @@ namespace StoreSyncBack.Repositories
             return await _db.ExecuteAsync(
                 "DELETE FROM payment_method_rate WHERE rate_id = @Id;",
                 new { Id = rateId });
+        }
+
+        public async Task UpdateSortOrderAsync(IReadOnlyList<Guid> orderedIds)
+        {
+            // Uma instrução só: posição = índice na lista (1, 2, 3...).
+            var sql = @"
+                UPDATE payment_method pm
+                SET sort_order = ordem.pos,
+                    updated_at = @UpdatedAt
+                FROM UNNEST(@Ids) WITH ORDINALITY AS ordem(id, pos)
+                WHERE pm.payment_method_id = ordem.id;
+            ";
+
+            await _db.ExecuteAsync(sql, new { Ids = orderedIds.ToArray(), UpdatedAt = BrazilDateTime.Now });
         }
     }
 }

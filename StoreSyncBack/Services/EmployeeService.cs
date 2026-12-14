@@ -3,7 +3,7 @@ using SharedModels.Interfaces;
 
 namespace StoreSyncBack.Services
 {
-    public class EmployeeService : IEmployeeService
+    public class EmployeeService : IEmployeeService, IEmployeeQueryService
     {
         private readonly IEmployeeRepository _repo;
 
@@ -15,6 +15,12 @@ namespace StoreSyncBack.Services
         public Task<PaginatedResult<Employee>> GetAllEmployeesAsync(int limit = 50, int offset = 0)
         {
             return _repo.GetAllEmployeesAsync(limit, offset);
+        }
+
+        public Task<PaginatedResult<Employee>> SearchEmployeesAsync(EmployeeFilter filter, int limit = 50, int offset = 0)
+        {
+            filter.Search = FiltroValidacao.Busca(filter.Search);
+            return _repo.SearchEmployeesAsync(filter, limit, offset);
         }
 
         public Task<Employee?> GetEmployeeByIdAsync(Guid employeeId)

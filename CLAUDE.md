@@ -27,6 +27,9 @@ Swagger: `http://localhost:5269/swagger`
 - Tabela `"user"` requer aspas duplas no PostgreSQL (palavra reservada)
 - JWT contém claims `UserId` e `Role`; controllers nunca retornam `Password`
 - Mensagens de log/validação em português
+- Erros: services lançam `ArgumentException` (400), `KeyNotFoundException` (404), `InvalidOperationException` (409) ou `BusinessException(code, msg)` (`StoreSyncBack/Errors`) para regra com código estável. Controllers **não** têm `catch (Exception)`: o `ApiExceptionHandler` trata o resto (unique → 409 `duplicate`, FK → 409 `in_use`). Com `Accept: application/problem+json` (app mobile/web) a resposta é ProblemDetails com `code`; sem esse header (desktop) é texto puro
+- CORS: origens em `Cors:AllowedOrigins`; vazio = qualquer origem só em Development
+- Listas: filtros em `SharedModels/Models/Filtros.cs`, validados no service (`FiltroValidacao`) e expostos por `I*QueryService` (só backend; o desktop segue com `GetAll(limit, offset)`). SQL via `SqlFiltro` (parâmetros + `ss_norm` para busca sem acento)
 - Commit: resumo objetivo em português
 
 ## Migrations

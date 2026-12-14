@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
@@ -50,19 +51,9 @@ namespace StoreSyncBack.Controllers
 
                 return CreatedAtAction(nameof(GetById), new { id = saleItem.SaleItemId }, saleItem);
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação CreateSaleItem inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao criar sale item");
-                return StatusCode(500, "Erro interno.");
             }
         }
 
@@ -72,22 +63,9 @@ namespace StoreSyncBack.Controllers
             if (id != saleItem.SaleItemId)
                 return BadRequest("Id do caminho diferente do corpo.");
 
-            try
-            {
-                var affected = await _service.UpdateSaleItemAsync(saleItem);
-                if (affected <= 0) return NotFound();
-                return NoContent();
-            }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação UpdateSaleItem inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao atualizar sale item");
-                return StatusCode(500, "Erro interno.");
-            }
+            var affected = await _service.UpdateSaleItemAsync(saleItem);
+            if (affected <= 0) return NotFound();
+            return NoContent();
         }
 
         [HttpDelete("{id:guid}")]
@@ -99,19 +77,9 @@ namespace StoreSyncBack.Controllers
                 if (affected <= 0) return NotFound();
                 return NoContent();
             }
-            catch (ArgumentException ex)
-            {
-                _logger.LogWarning(ex, "Validação DeleteSaleItem inválida");
-                return BadRequest(ex.Message);
-            }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException ex) when (ex is not BusinessException)
             {
                 return BadRequest(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao deletar sale item");
-                return StatusCode(500, "Erro interno.");
             }
         }
     }

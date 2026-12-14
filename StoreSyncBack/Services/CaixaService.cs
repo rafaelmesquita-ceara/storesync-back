@@ -1,9 +1,10 @@
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Services
 {
-    public class CaixaService : ICaixaService
+    public class CaixaService : ICaixaService, ICaixaQueryService
     {
         private readonly ICaixaRepository _repo;
         private readonly CaixaPdfReportService _pdfService;
@@ -19,14 +20,51 @@ namespace StoreSyncBack.Services
             return _repo.GetAllAsync(limit, offset);
         }
 
-        public Task<Caixa?> GetByIdAsync(Guid id)
+        public Task<PaginatedResult<Caixa>> SearchAsync(CaixaFilter filter, int limit = 50, int offset = 0)
         {
-            return _repo.GetByIdAsync(id);
+            ValidarFiltro(filter);
+            return _repo.SearchAsync(filter, limit, offset);
         }
 
-        public Task<Caixa?> GetCaixaAbertoAsync()
+        public Task<CaixaListSummary> GetListSummaryAsync(CaixaFilter filter)
         {
-            return _repo.GetCaixaAbertoAsync();
+            ValidarFiltro(filter);
+            return _repo.GetListSummaryAsync(filter);
+        }
+
+        private static void ValidarFiltro(CaixaFilter filter)
+        {
+            FiltroValidacao.Status(filter.Status, "status", CaixaStatus.Aberto, CaixaStatus.Fechado);
+            FiltroValidacao.Periodo(filter.From, filter.To);
+        }
+
+        public async Task<Caixa?> GetByIdAsync(Guid id)
+        {
+            var caixa = await _repo.GetByIdAsync(id);
+            if (caixa != null) await PreencherSaldoEsperadoAsync(caixa);
+            return caixa;
+        }
+
+        public async Task<Caixa?> GetCaixaAbertoAsync()
+        {
+            var caixa = await _repo.GetCaixaAbertoAsync();
+            if (caixa != null) await PreencherSaldoEsperadoAsync(caixa);
+            return caixa;
+        }
+
+        /// <summary>
+        /// Dinheiro esperado na gaveta = abertura + dinheiro líquido das vendas + suprimentos − sangrias.
+        /// Usa as movimentações (fonte da verdade): com o caixa aberto, os totais da tabela ainda estão zerados.
+        /// </summary>
+        private async Task PreencherSaldoEsperadoAsync(Caixa caixa)
+        {
+            var movimentacoes = caixa.Movimentacoes ?? (await _repo.GetMovimentacoesByCaixaAsync(caixa.CaixaId)).ToList();
+            var sangrias = movimentacoes.Where(m => m.Tipo == MovimentacaoTipo.Sangria).Sum(m => m.Valor);
+            var suprimentos = movimentacoes.Where(m => m.Tipo == MovimentacaoTipo.Suprimento).Sum(m => m.Valor);
+
+            caixa.TotalDinheiroLiquido = await _repo.GetTotalDinheiroLiquidoByCaixaAsync(caixa.CaixaId);
+            caixa.SaldoEsperado = caixa.ValorAbertura + caixa.TotalDinheiroLiquido + suprimentos - sangrias;
+            caixa.TotaisPorFormaPagamento = (await _repo.GetTotaisPorFormaPagamentoAsync(caixa.CaixaId)).ToList();
         }
 
         public async Task<Caixa> AbrirCaixaAsync(decimal valorAbertura)
@@ -48,7 +86,7 @@ namespace StoreSyncBack.Services
             return caixa;
         }
 
-        public async Task FecharCaixaAsync(Guid id, decimal valorFechamento)
+        public async Task FecharCaixaAsync(Guid id, decimal valorFechamento, string? observacao = null)
         {
             var caixa = await _repo.GetByIdAsync(id);
             if (caixa == null)
@@ -64,13 +102,16 @@ namespace StoreSyncBack.Services
             var totalSangrias = movList.Where(m => m.Tipo == MovimentacaoTipo.Sangria).Sum(m => m.Valor);
             var totalSuprimentos = movList.Where(m => m.Tipo == MovimentacaoTipo.Suprimento).Sum(m => m.Valor);
 
-            var saldoEsperado = caixa.ValorAbertura + totalVendas + totalSuprimentos - totalSangrias;
+            // Na gaveta só entra dinheiro: Pix e cartão não fazem parte da conferência física.
+            var dinheiroLiquido = await _repo.GetTotalDinheiroLiquidoByCaixaAsync(id);
+            var saldoEsperado = caixa.ValorAbertura + dinheiroLiquido + totalSuprimentos - totalSangrias;
             var diferenca = valorFechamento - saldoEsperado;
 
             decimal? valorFaltante = diferenca < 0 ? Math.Abs(diferenca) : null;
             decimal? valorSobra = diferenca > 0 ? diferenca : null;
 
-            var affected = await _repo.FecharAsync(id, valorFechamento, totalVendas, totalSangrias, totalSuprimentos, valorFaltante, valorSobra);
+            var affected = await _repo.FecharAsync(id, valorFechamento, totalVendas, totalSangrias, totalSuprimentos, valorFaltante, valorSobra,
+                string.IsNullOrWhiteSpace(observacao) ? null : observacao.Trim());
             if (affected <= 0)
                 throw new InvalidOperationException("Não foi possível fechar o caixa.");
         }
@@ -87,12 +128,26 @@ namespace StoreSyncBack.Services
             if (tipo != MovimentacaoTipo.Sangria && tipo != MovimentacaoTipo.Suprimento)
                 throw new ArgumentException("Tipo de movimentação inválido.");
 
+            if (string.IsNullOrWhiteSpace(descricao))
+                throw new ArgumentException("Informe o motivo da movimentação.", nameof(descricao));
+
+            if (tipo == MovimentacaoTipo.Sangria)
+            {
+                // Não dá para tirar da gaveta mais dinheiro do que deveria haver nela.
+                await PreencherSaldoEsperadoAsync(caixa);
+                var disponivel = caixa.SaldoEsperado ?? 0m;
+                if (valor > disponivel)
+                    throw new BusinessException("insufficient_cash",
+                            $"A sangria não pode passar do dinheiro na gaveta ({Formatacao.Reais(disponivel)}).", field: "valor")
+                        .With("available", disponivel);
+            }
+
             var mov = new MovimentacaoCaixa
             {
                 MovimentacaoCaixaId = Guid.NewGuid(),
                 CaixaId = caixaId,
                 Tipo = tipo,
-                Descricao = descricao,
+                Descricao = descricao.Trim(),
                 Valor = valor,
                 CreatedAt = BrazilDateTime.Now
             };
@@ -102,7 +157,7 @@ namespace StoreSyncBack.Services
 
         public async Task<byte[]> GerarRelatorioPdfAsync(Guid caixaId)
         {
-            var caixa = await _repo.GetByIdAsync(caixaId);
+            var caixa = await GetByIdAsync(caixaId);
             if (caixa == null)
                 throw new ArgumentException("Caixa não encontrado.");
 

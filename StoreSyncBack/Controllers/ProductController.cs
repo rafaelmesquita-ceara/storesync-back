@@ -5,6 +5,7 @@ using StoreSyncBack.Auth;
 
 namespace StoreSyncBack.Controllers
 {
+    [Modulo(AccessModules.Cadastros)]
     [ApiController]
     [Route("api/[controller]")]
     public class ProductsController : ControllerBase

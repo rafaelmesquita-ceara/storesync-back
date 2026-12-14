@@ -1,3 +1,4 @@
+using StoreSyncBack.Auth;
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
@@ -5,6 +6,7 @@ using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
+    [Modulo(AccessModules.Cadastros)]
     [ApiController]
     [Route("api/[controller]")]
     public class PaymentMethodsController : ControllerBase

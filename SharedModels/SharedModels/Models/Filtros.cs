@@ -149,6 +149,9 @@ public class UserFilter
 {
     /// <summary>Login ou nome do funcionário.</summary>
     public string? Search { get; set; }
+    /// <summary>admin, gerente ou vendedor.</summary>
+    public string? Profile { get; set; }
+    public bool? Active { get; set; }
 }
 
 public static class GlobalSearchTypes

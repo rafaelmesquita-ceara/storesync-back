@@ -5,7 +5,7 @@ namespace StoreSyncBack.Auth
 {
     public static class Policies
     {
-        /// <summary>Somente funcionários com papel "admin" (sem diferenciar maiúsculas).</summary>
+        /// <summary>Perfil Dono (claim Role = "admin"). As rotas usam [ApenasAdmin], que confere o perfil atual no banco.</summary>
         public const string Admin = "Admin";
 
         public const string AdminRole = "admin";

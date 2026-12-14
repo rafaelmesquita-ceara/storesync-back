@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using SharedModels;
 using SharedModels.Interfaces;
 
 namespace StoreSyncBack.Controllers
@@ -22,7 +23,24 @@ namespace StoreSyncBack.Controllers
         [HttpGet]
         public async Task<IActionResult> Get([FromQuery] string? q, [FromQuery] string? types, [FromQuery] int limit = 5)
         {
-            return Ok(await _service.SearchAsync(q, types, limit));
+            return Ok(await _service.SearchAsync(q, types, limit, TiposPermitidos()));
+        }
+
+        /// <summary>Produtos e clientes pedem Cadastros; vendas pedem Vendas (pelo menos Ver).</summary>
+        private IReadOnlyCollection<string>? TiposPermitidos()
+        {
+            if (HttpContext.Items[typeof(UserAccess)] is not UserAccess acesso)
+                return null;
+
+            var tipos = new List<string>();
+            if (acesso.Nivel(AccessModules.Cadastros) >= AccessLevel.Ver)
+            {
+                tipos.Add(GlobalSearchTypes.Products);
+                tipos.Add(GlobalSearchTypes.Clients);
+            }
+            if (acesso.Nivel(AccessModules.Vendas) >= AccessLevel.Ver)
+                tipos.Add(GlobalSearchTypes.Sales);
+            return tipos;
         }
     }
 }

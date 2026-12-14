@@ -4,6 +4,7 @@ using SharedModels.Interfaces;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using StoreSyncBack.Auth;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
@@ -15,7 +16,6 @@ namespace StoreSyncBack.Controllers
         private readonly IUserSessionService _sessionService;
         private readonly IEmployeeService _employeeService;
         private readonly IValidator<UserLoginDto> _loginValidator;
-        private readonly IValidator<UserChangePasswordDto> _changeValidator;
         private readonly ILogger<UsersController> _logger;
 
         public UsersController(
@@ -23,18 +23,17 @@ namespace StoreSyncBack.Controllers
             IUserSessionService sessionService,
             IEmployeeService employeeService,
             IValidator<UserLoginDto> loginValidator,
-            IValidator<UserChangePasswordDto> changeValidator,
             ILogger<UsersController> logger)
         {
             _service = service;
             _sessionService = sessionService;
             _employeeService = employeeService;
             _loginValidator = loginValidator;
-            _changeValidator = changeValidator;
             _logger = logger;
         }
 
-        /// <summary>Lista com busca por login ou nome do funcionário; traz o funcionário vinculado.</summary>
+        /// <summary>Lista com busca por login ou nome do funcionário, profile (admin|gerente|vendedor) e active; traz o funcionário vinculado.</summary>
+        [Modulo(AccessModules.Usuarios)]
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] UserFilter filter, [FromServices] IUserQueryService queries,
             [FromQuery] int limit = 50, [FromQuery] int offset = 0)
@@ -46,6 +45,7 @@ namespace StoreSyncBack.Controllers
         }
 
         /// <summary>Login já em uso (sem diferenciar maiúsculas)?</summary>
+        [Modulo(AccessModules.Usuarios)]
         [HttpGet("exists")]
         public async Task<IActionResult> Exists([FromQuery] string? login, [FromQuery] Guid? excludeId,
             [FromServices] IDuplicateCheckService checks)
@@ -53,6 +53,7 @@ namespace StoreSyncBack.Controllers
             return Ok(await checks.CheckUserLoginAsync(login, excludeId));
         }
 
+        [Modulo(AccessModules.Usuarios)]
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
         {
@@ -94,9 +95,9 @@ namespace StoreSyncBack.Controllers
             return NoContent();
         }
 
-        /// <summary>Usuário logado (com funcionário e papel), para o app montar menu e permissões.</summary>
+        /// <summary>Usuário logado com funcionário, perfil e permissões (módulo → 0 Nada, 1 Ver, 2 Tudo), para o app montar menu e cadeados.</summary>
         [HttpGet("me")]
-        public async Task<IActionResult> Me()
+        public async Task<IActionResult> Me([FromServices] IAccessService access)
         {
             var userId = User.GetUserId();
             if (userId == null) return Unauthorized();
@@ -107,10 +108,11 @@ namespace StoreSyncBack.Controllers
             user.Password = null;
             if (user.EmployeeId.HasValue)
                 user.Employee = await _employeeService.GetEmployeeByIdAsync(user.EmployeeId.Value);
+            user.Permissions = (await access.GetUserAccessAsync(user.UserId))?.Permissions;
             return Ok(user);
         }
 
-        [Authorize(Policy = Policies.Admin)]
+        [ApenasAdmin]
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] User user)
         {
@@ -120,7 +122,7 @@ namespace StoreSyncBack.Controllers
             return CreatedAtAction(nameof(GetById), new { id = user.UserId }, user);
         }
 
-        [Authorize(Policy = Policies.Admin)]
+        [ApenasAdmin]
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] User user)
         {
@@ -131,15 +133,29 @@ namespace StoreSyncBack.Controllers
             return NoContent();
         }
 
-        [Authorize(Policy = Policies.Admin)]
+        [ApenasAdmin]
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid id)
         {
+            if (User.GetUserId() == id)
+                throw new BusinessException("user_self", "Você não pode excluir o próprio usuário.");
+
             var affected = await _service.DeleteUserAsync(id);
             if (affected <= 0) return NotFound();
             return NoContent();
         }
 
+        /// <summary>Redefinição de senha pelo Dono (≥ 8, letras e números). Derruba as sessões do usuário.</summary>
+        [ApenasAdmin]
+        [HttpPost("{id:guid}/reset-password")]
+        public async Task<IActionResult> ResetPassword(Guid id, [FromBody] ResetPasswordRequest request,
+            [FromServices] IUserAdminService admin)
+        {
+            await admin.ResetPasswordAsync(id, request?.NewPassword);
+            return NoContent();
+        }
+
+        /// <summary>Troca a própria senha: pede a atual; nova com 8 ou mais caracteres, letras e números, diferente da atual.</summary>
         [HttpPost("change-password")]
         public async Task<IActionResult> ChangePassword([FromBody] UserChangePasswordDto dto)
         {
@@ -148,9 +164,7 @@ namespace StoreSyncBack.Controllers
             if (userId == null) return Unauthorized();
             dto.UserId = userId.Value;
 
-            var validate = await _changeValidator.ValidateAsync(dto);
-            if (!validate.IsValid) return BadRequest(validate.Errors.Select(e => e.ErrorMessage));
-
+            // Validação no service: o erro sai com o campo (oldPassword, newPassword, confirmPassword).
             var ok = await _service.ChangeUserPasswordAsync(dto);
             if (!ok) return BadRequest("Não foi possível alterar a senha.");
             return NoContent();

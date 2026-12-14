@@ -1,3 +1,4 @@
+using StoreSyncBack.Auth;
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
@@ -6,6 +7,7 @@ using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
+    [Modulo(AccessModules.Caixa)]
     [ApiController]
     [Route("api/[controller]")]
     public class CaixaController : ControllerBase
@@ -34,6 +36,8 @@ namespace StoreSyncBack.Controllers
             return Ok(await queries.GetListSummaryAsync(filter));
         }
 
+        // O PDV precisa saber se há caixa aberto: basta ver Vendas.
+        [Modulo(AccessModules.Vendas)]
         [HttpGet("aberto")]
         public async Task<IActionResult> GetAberto()
         {

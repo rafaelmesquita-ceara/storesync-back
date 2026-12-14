@@ -59,7 +59,8 @@ public interface IGlobalSearchService
     /// <param name="q">Termo; com menos de 2 caracteres devolve vazio.</param>
     /// <param name="types">Lista separada por vírgula (products,clients,sales); vazio = todos.</param>
     /// <param name="limit">Máximo por tipo (padrão 5, teto 20).</param>
-    Task<GlobalSearchResult> SearchAsync(string? q, string? types, int limit = 5);
+    /// <param name="permitidos">Tipos que o perfil do usuário pode ver; null = todos.</param>
+    Task<GlobalSearchResult> SearchAsync(string? q, string? types, int limit = 5, IReadOnlyCollection<string>? permitidos = null);
 }
 
 // ── Etapa 4: cadastros ───────────────────────────────────────────────

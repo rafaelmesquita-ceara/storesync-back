@@ -62,7 +62,13 @@ builder.Host.UseSerilog((ctx, lc) => lc
 services.Configure<JwtSettings>(configuration.GetSection("Jwt"));
 
 // Add controllers + swagger
-services.AddControllers(options => options.Filters.Add<StoreSyncBack.Errors.ProblemDetailsResultFilter>());
+services.AddControllers(options =>
+{
+    options.Filters.Add<StoreSyncBack.Errors.ProblemDetailsResultFilter>();
+    // Usuário ativo + permissão do perfil no módulo ([Modulo]) ou só admin ([ApenasAdmin]).
+    options.Filters.Add<StoreSyncBack.Auth.PermissaoFilter>();
+});
+services.AddMemoryCache();
 services.AddExceptionHandler<StoreSyncBack.Errors.ApiExceptionHandler>();
 services.AddProblemDetails();
 
@@ -148,6 +154,11 @@ services.AddScoped<IUserRepository, StoreSyncBack.Repositories.UserRepository>()
 services.AddScoped<StoreSyncBack.Services.UserService>();
 services.AddScoped<IUserService>(sp => sp.GetRequiredService<StoreSyncBack.Services.UserService>());
 services.AddScoped<IUserSessionService>(sp => sp.GetRequiredService<StoreSyncBack.Services.UserService>());
+services.AddScoped<IUserAdminService>(sp => sp.GetRequiredService<StoreSyncBack.Services.UserService>());
+services.AddScoped<IAccessRepository, StoreSyncBack.Repositories.AccessRepository>();
+services.AddScoped<StoreSyncBack.Services.AccessService>();
+services.AddScoped<IAccessService>(sp => sp.GetRequiredService<StoreSyncBack.Services.AccessService>());
+services.AddScoped<IAccessCache>(sp => sp.GetRequiredService<StoreSyncBack.Services.AccessService>());
 services.AddScoped<IRefreshTokenRepository, StoreSyncBack.Repositories.RefreshTokenRepository>();
 
 // Consultas das listas (busca/filtros no servidor): mesma instância do service do módulo
@@ -208,10 +219,8 @@ if (!string.IsNullOrEmpty(jwtKey))
         };
     });
 
-    services.AddAuthorization(options =>
-        options.AddPolicy(StoreSyncBack.Auth.Policies.Admin, policy =>
-            policy.RequireAuthenticatedUser()
-                  .RequireAssertion(ctx => StoreSyncBack.Auth.ClaimsPrincipalExtensions.IsAdmin(ctx.User))));
+    // Permissões por perfil: StoreSyncBack.Auth.PermissaoFilter (consulta o perfil a cada requisição).
+    services.AddAuthorization();
 }
 else
 {

@@ -25,9 +25,10 @@ public partial class ChangePasswordDialog : Window
         var nova = NewPasswordBox.Text ?? string.Empty;
         var confirma = ConfirmPasswordBox.Text ?? string.Empty;
 
-        if (nova.Length < 6)
+        var problemaSenha = SharedModels.SenhaPolitica.Validar(nova);
+        if (problemaSenha != null)
         {
-            SnackBarService.SendWarning("A senha deve ter pelo menos 6 caracteres.");
+            SnackBarService.SendWarning(problemaSenha);
             return;
         }
 

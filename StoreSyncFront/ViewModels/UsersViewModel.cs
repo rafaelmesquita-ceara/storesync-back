@@ -156,9 +156,10 @@ public partial class UsersViewModel : ObservableValidator
         ValidateAllProperties();
         if (HasErrors) return;
 
-        if (string.IsNullOrWhiteSpace(Password) || Password.Length < 6)
+        var problemaSenha = SharedModels.SenhaPolitica.Validar(Password);
+        if (problemaSenha != null)
         {
-            SnackBarService.SendWarning("A senha deve ter pelo menos 6 caracteres.");
+            SnackBarService.SendWarning(problemaSenha);
             return;
         }
 

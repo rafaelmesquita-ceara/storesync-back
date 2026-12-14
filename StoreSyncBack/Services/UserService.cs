@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using SharedModels;
 using SharedModels.Interfaces;
 using FluentValidation;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Services
 {
@@ -18,7 +19,7 @@ namespace StoreSyncBack.Services
         public int RefreshTokenDays { get; set; } = 30;
     }
 
-    public class UserService : IUserService, IUserSessionService, IUserQueryService
+    public class UserService : IUserService, IUserSessionService, IUserQueryService, IUserAdminService
     {
         private readonly IUserRepository _repo;
         private readonly IEmployeeRepository _employeeRepo;
@@ -26,6 +27,8 @@ namespace StoreSyncBack.Services
         private readonly JwtSettings _jwtSettings;
         private readonly IValidator<UserLoginDto> _loginValidator;
         private readonly IValidator<UserChangePasswordDto> _changePasswordValidator;
+        private readonly IAccessRepository _accessRepo;
+        private readonly IAccessCache _accessCache;
 
         public UserService(
             IUserRepository repo,
@@ -33,7 +36,9 @@ namespace StoreSyncBack.Services
             IRefreshTokenRepository refreshRepo,
             IOptions<JwtSettings> jwtOptions,
             IValidator<UserLoginDto> loginValidator,
-            IValidator<UserChangePasswordDto> changePasswordValidator)
+            IValidator<UserChangePasswordDto> changePasswordValidator,
+            IAccessRepository accessRepo,
+            IAccessCache accessCache)
         {
             _repo = repo;
             _employeeRepo = employeeRepo;
@@ -41,6 +46,8 @@ namespace StoreSyncBack.Services
             _jwtSettings = jwtOptions.Value;
             _loginValidator = loginValidator;
             _changePasswordValidator = changePasswordValidator;
+            _accessRepo = accessRepo;
+            _accessCache = accessCache;
         }
 
         public Task<PaginatedResult<User>> GetAllUsersAsync(int limit = 50, int offset = 0) => _repo.GetAllUsersAsync(limit, offset);
@@ -48,6 +55,8 @@ namespace StoreSyncBack.Services
         public Task<PaginatedResult<User>> SearchUsersAsync(UserFilter filter, int limit = 50, int offset = 0)
         {
             filter.Search = FiltroValidacao.Busca(filter.Search);
+            filter.Profile = FiltroValidacao.Opcao(filter.Profile,
+                new[] { AccessProfiles.Admin, AccessProfiles.Gerente, AccessProfiles.Vendedor }, "profile");
             return _repo.SearchUsersAsync(filter, limit, offset);
         }
 
@@ -67,8 +76,12 @@ namespace StoreSyncBack.Services
             if (string.IsNullOrEmpty(user.Password) || !BCrypt.Net.BCrypt.Verify(userLoginDto.Password ?? "", user.Password))
                 return null;
 
-            // O funcionário precisa estar carregado antes do token: o papel (claim Role) vem dele.
-            user.Employee = await _employeeRepo.GetEmployeeByIdAsync(user.EmployeeId!.Value);
+            // Só depois da senha conferida, para não revelar a situação de quem não sabe a senha.
+            if (user.Active == false)
+                throw new BusinessException("user_inactive", "Usuário inativo. Fale com o administrador.", 403);
+
+            if (user.EmployeeId.HasValue)
+                user.Employee = await _employeeRepo.GetEmployeeByIdAsync(user.EmployeeId.Value);
 
             await EmitirSessaoAsync(user);
             return user;
@@ -92,6 +105,12 @@ namespace StoreSyncBack.Services
 
             var user = await _repo.GetUserByIdAsync(atual.UserId);
             if (user == null) return null;
+
+            if (user.Active == false)
+            {
+                await _refreshRepo.RevokeAllForUserAsync(user.UserId);
+                return null;
+            }
 
             if (user.EmployeeId.HasValue)
                 user.Employee = await _employeeRepo.GetEmployeeByIdAsync(user.EmployeeId.Value);
@@ -141,9 +160,15 @@ namespace StoreSyncBack.Services
             if (user == null) throw new ArgumentNullException(nameof(user));
             if (string.IsNullOrWhiteSpace(user.Login)) throw new ArgumentException("Login é obrigatório.", nameof(user.Login));
             if (string.IsNullOrWhiteSpace(user.Password)) throw new ArgumentException("Password é obrigatório.", nameof(user.Password));
+            ValidarSenha(user.Password, "password");
 
             user.Login = user.Login.Trim();
             await GarantirLoginUnicoAsync(user.Login, null);
+
+            // Sem perfil: gerente, o acesso que todo usuário não-admin tinha antes dos perfis (desktop).
+            user.ProfileId = await ValidarPerfilAsync(user.ProfileId ?? AccessProfiles.Gerente);
+            user.Active ??= true;
+            user.EmployeeId = await ValidarFuncionarioAsync(user.EmployeeId, null);
 
             // Hashear a senha antes de salvar
             user.Password = BCrypt.Net.BCrypt.HashPassword(user.Password);
@@ -165,15 +190,89 @@ namespace StoreSyncBack.Services
                 await GarantirLoginUnicoAsync(user.Login, user.UserId);
             }
 
-            if (string.IsNullOrWhiteSpace(user.Password))
-                user.Password = existing.Password;
-            else
+            var trocouSenha = !string.IsNullOrWhiteSpace(user.Password);
+            if (trocouSenha)
+            {
+                ValidarSenha(user.Password, "password");
                 user.Password = BCrypt.Net.BCrypt.HashPassword(user.Password);
+            }
+            else
+                user.Password = existing.Password;
 
-            if (!user.EmployeeId.HasValue || user.EmployeeId == Guid.Empty)
-                user.EmployeeId = existing.EmployeeId;
+            // Campos que o desktop não envia: vazio mantém o atual.
+            user.ProfileId = user.ProfileId == null ? existing.ProfileId : await ValidarPerfilAsync(user.ProfileId);
+            user.Active ??= existing.Active ?? true;
 
-            return await _repo.UpdateUserAsync(user);
+            // Funcionário vazio = sem vínculo (o usuário pode existir sem funcionário).
+            user.EmployeeId = await ValidarFuncionarioAsync(user.EmployeeId, user.UserId);
+
+            var deixaDeSerAdmin = user.ProfileId != AccessProfiles.Admin || user.Active == false;
+            if (EhAdminAtivo(existing) && deixaDeSerAdmin)
+                await GarantirOutroAdminAsync(existing.UserId);
+
+            var affected = await _repo.UpdateUserAsync(user);
+            _accessCache.InvalidateUser(user.UserId);
+
+            if (user.Active == false || trocouSenha)
+                await _refreshRepo.RevokeAllForUserAsync(user.UserId);
+
+            return affected;
+        }
+
+        public async Task ResetPasswordAsync(Guid userId, string? newPassword)
+        {
+            ValidarSenha(newPassword, "newPassword");
+
+            var user = await _repo.GetUserByIdAsync(userId)
+                ?? throw new KeyNotFoundException("Usuário não encontrado.");
+
+            user.Password = BCrypt.Net.BCrypt.HashPassword(newPassword);
+            await _repo.UpdateUserAsync(user);
+            await _refreshRepo.RevokeAllForUserAsync(userId);
+        }
+
+        private static void ValidarSenha(string? senha, string campo)
+        {
+            var problema = SenhaPolitica.Validar(senha);
+            if (problema != null)
+                throw new ArgumentException(problema, campo);
+        }
+
+        private async Task<string> ValidarPerfilAsync(string profileId)
+        {
+            var perfil = await _accessRepo.GetProfileAsync(profileId.Trim().ToLowerInvariant());
+            if (perfil == null)
+                throw new ArgumentException(
+                    $"Perfil inválido. Use: {AccessProfiles.Admin}, {AccessProfiles.Gerente} ou {AccessProfiles.Vendedor}.", "profileId");
+            return perfil.ProfileId;
+        }
+
+        /// <summary>Funcionário opcional; se informado, precisa existir e não ter outro usuário.</summary>
+        private async Task<Guid?> ValidarFuncionarioAsync(Guid? employeeId, Guid? userId)
+        {
+            if (employeeId is not { } id || id == Guid.Empty)
+                return null;
+
+            if (await _employeeRepo.GetEmployeeByIdAsync(id) == null)
+                throw new ArgumentException("Funcionário não encontrado.", "employeeId");
+
+            var vinculado = await _accessRepo.FindUserByEmployeeAsync(id, userId);
+            if (vinculado is { Exists: true })
+                throw new BusinessException("employee_has_user",
+                        $"Este funcionário já tem o usuário \u201c{vinculado.Name}\u201d.", field: "employeeId")
+                    .With("userId", vinculado.Id)
+                    .With("userLogin", vinculado.Name);
+
+            return id;
+        }
+
+        private static bool EhAdminAtivo(User u) => u.ProfileId == AccessProfiles.Admin && u.Active != false;
+
+        private async Task GarantirOutroAdminAsync(Guid userId)
+        {
+            if (await _accessRepo.CountOtherActiveAdminsAsync(userId) == 0)
+                throw new BusinessException("last_admin",
+                    "Este é o único Dono ativo. Defina outro usuário como Dono antes de rebaixar, desativar ou excluir este.");
         }
 
         private async Task GarantirLoginUnicoAsync(string login, Guid? userId)
@@ -183,24 +282,38 @@ namespace StoreSyncBack.Services
                 Duplicidade.Garantir(existente, "login", $"O login \u201c{existente.Name}\u201d já está em uso.");
         }
 
-        public Task<int> DeleteUserAsync(Guid userId)
+        public async Task<int> DeleteUserAsync(Guid userId)
         {
             if (userId == Guid.Empty) throw new ArgumentException("UserId inválido.", nameof(userId));
-            return _repo.DeleteUserAsync(userId);
+
+            var existing = await _repo.GetUserByIdAsync(userId);
+            if (existing != null && EhAdminAtivo(existing))
+                await GarantirOutroAdminAsync(userId);
+
+            var affected = await _repo.DeleteUserAsync(userId);
+            _accessCache.InvalidateUser(userId);
+            return affected;
         }
 
         public async Task<bool> ChangeUserPasswordAsync(UserChangePasswordDto dto)
         {
             var validation = await _changePasswordValidator.ValidateAsync(dto);
             if (!validation.IsValid)
-                throw new ArgumentException(string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)));
+            {
+                var erro = validation.Errors[0];
+                throw new ArgumentException(erro.ErrorMessage, Campo(erro.PropertyName));
+            }
 
             var user = await _repo.GetUserByIdAsync(dto.UserId);
             if (user == null)
                 throw new ArgumentException("Usuário não encontrado.");
 
             if (string.IsNullOrEmpty(user.Password) || !BCrypt.Net.BCrypt.Verify(dto.OldPassword ?? "", user.Password))
-                throw new ArgumentException("Senha antiga inválida.");
+                throw new ArgumentException("Senha antiga inválida.", "oldPassword");
+
+            ValidarSenha(dto.NewPassword, "newPassword");
+            if (BCrypt.Net.BCrypt.Verify(dto.NewPassword!, user.Password))
+                throw new ArgumentException("A nova senha deve ser diferente da atual.", "newPassword");
 
             // atualiza senha
             user.Password = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
@@ -208,13 +321,17 @@ namespace StoreSyncBack.Services
             return affected > 0;
         }
 
+        private static string Campo(string propriedade) =>
+            string.IsNullOrEmpty(propriedade) ? propriedade : char.ToLowerInvariant(propriedade[0]) + propriedade[1..];
+
         private string GenerateJwtToken(User user)
         {
             var claims = new List<Claim>
             {
                 new Claim(JwtRegisteredClaimNames.Sub, user.UserId.ToString()),
                 new Claim(JwtRegisteredClaimNames.UniqueName, user.Login ?? ""),
-                new Claim(ClaimTypes.Role, user.Employee?.Role ?? "User")
+                // Perfil de acesso do usuário. As permissões são conferidas a cada requisição (PermissaoFilter).
+                new Claim(ClaimTypes.Role, user.ProfileId ?? AccessProfiles.Gerente)
             };
 
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSettings.Key));

@@ -339,6 +339,28 @@ namespace StoreSyncBack.Tests.Unit.Services
         }
 
         [Fact]
+        public async Task GlobalSearch_PerfilSemVendas_NaoBuscaVendas()
+        {
+            var permitidos = new[] { GlobalSearchTypes.Products, GlobalSearchTypes.Clients };
+
+            var result = await CriarBusca().SearchAsync("camisa", null, 5, permitidos);
+
+            result.Sales.Should().BeEmpty();
+            result.Products.Should().HaveCount(1);
+            _saleRepo.Verify(r => r.SearchSalesAsync(It.IsAny<SaleFilter>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task GlobalSearch_TipoPedidoSemPermissao_FicaVazio()
+        {
+            var result = await CriarBusca().SearchAsync("camisa", "sales", 5, new[] { GlobalSearchTypes.Products });
+
+            result.Sales.Should().BeEmpty();
+            result.Products.Should().BeEmpty();
+            _saleRepo.Verify(r => r.SearchSalesAsync(It.IsAny<SaleFilter>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
         public async Task GlobalSearch_SemTipos_BuscaNosTresComLimitePadrao5()
         {
             var result = await CriarBusca().SearchAsync(" camisa ", null);

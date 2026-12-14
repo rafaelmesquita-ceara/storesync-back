@@ -1,9 +1,11 @@
+using StoreSyncBack.Auth;
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
 
 namespace StoreSyncBack.Controllers
 {
+    [Modulo(AccessModules.Comissoes)]
     [ApiController]
     [Route("api/[controller]")]
     public class CommissionsController : ControllerBase

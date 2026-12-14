@@ -6,8 +6,17 @@ public class User
     public Guid UserId { get; set; }
     public string? Login { get; set; }
     public string? Password { get; set; }
+    /// <summary>Opcional: o usuário pode existir sem funcionário vinculado.</summary>
     public Guid? EmployeeId { get; set; }
     public Employee? Employee { get; set; }
+
+    /// <summary>Perfil de acesso (admin, gerente, vendedor). Vazio na criação → gerente; vazio na edição → mantém.</summary>
+    public string? ProfileId { get; set; }
+    public string? ProfileName { get; set; }
+    /// <summary>Vazio na criação → ativo; vazio na edição → mantém. Inativo não entra.</summary>
+    public bool? Active { get; set; }
+    /// <summary>Só em /me: módulo → nível (0 Nada, 1 Ver, 2 Tudo).</summary>
+    public Dictionary<string, int>? Permissions { get; set; }
     public string? Token { get; set; }
 
     // Preenchidos só no login/refresh: sessão longa do app (o desktop pode ignorar).
@@ -41,7 +50,9 @@ public class UserChangePasswordDtoValidator : AbstractValidator<UserChangePasswo
 
         RuleFor(dto => dto.NewPassword)
             .NotEmpty().WithMessage("O campo [Nova Senha] é obrigatório.")
-            .MinimumLength(6).WithMessage("A senha deve ter 6 caracteres ou mais.");
+            .Must(s => SenhaPolitica.Validar(s) == null)
+            .WithMessage(dto => SenhaPolitica.Validar(dto.NewPassword) ?? string.Empty)
+            .NotEqual(dto => dto.OldPassword).WithMessage("A nova senha deve ser diferente da atual.");
 
         RuleFor(dto => dto.ConfirmPassword)
             .NotEmpty().WithMessage("O campo [Confirmação da Senha] é obrigatório")

@@ -18,6 +18,8 @@ namespace StoreSyncBack.Tests.Unit.Services
         private readonly Mock<IRefreshTokenRepository> _refreshRepoMock;
         private readonly Mock<IValidator<UserLoginDto>> _loginValidatorMock;
         private readonly Mock<IValidator<UserChangePasswordDto>> _changePasswordValidatorMock;
+        private readonly Mock<IAccessRepository> _accessRepoMock = new();
+        private readonly Mock<IAccessCache> _accessCacheMock = new();
         private readonly UserService _userService;
         private readonly JwtSettings _jwtSettings;
 
@@ -47,8 +49,16 @@ namespace StoreSyncBack.Tests.Unit.Services
                 _refreshRepoMock.Object,
                 jwtOptionsMock.Object,
                 _loginValidatorMock.Object,
-                _changePasswordValidatorMock.Object
+                _changePasswordValidatorMock.Object,
+                _accessRepoMock.Object,
+                _accessCacheMock.Object
             );
+
+            // Etapa 7: perfis válidos, funcionário existente e sem outro usuário.
+            _accessRepoMock.Setup(r => r.GetProfileAsync(It.IsAny<string>()))
+                .ReturnsAsync((string id) => new AccessProfile { ProfileId = id, Name = id });
+            _accessRepoMock.Setup(r => r.FindUserByEmployeeAsync(It.IsAny<Guid>(), It.IsAny<Guid?>())).ReturnsAsync(DuplicateCheck.None);
+            _employeeRepoMock.Setup(r => r.GetEmployeeByIdAsync(It.IsAny<Guid>())).ReturnsAsync(TestData.CreateEmployee());
         }
 
         #region GetAllUsersAsync
@@ -342,7 +352,7 @@ namespace StoreSyncBack.Tests.Unit.Services
         public async Task UpdateUserAsync_ComSenha_SenhaEhHasheada()
         {
             // Arrange
-            var plainPassword = "novasenha";
+            var plainPassword = "novasenha1";
             var userId = Guid.NewGuid();
             var user = TestData.CreateUser("usuario", plainPassword);
             user.UserId = userId;
@@ -445,7 +455,7 @@ namespace StoreSyncBack.Tests.Unit.Services
         {
             // Arrange
             var userId = Guid.NewGuid();
-            var dto = TestData.CreateUserChangePasswordDto(userId, "senhaantiga", "novasenha");
+            var dto = TestData.CreateUserChangePasswordDto(userId, "senhaantiga", "novasenha1");
             var user = TestData.CreateUser("usuario", BCrypt.Net.BCrypt.HashPassword("senhaantiga"));
             user.UserId = userId;
 
@@ -503,7 +513,7 @@ namespace StoreSyncBack.Tests.Unit.Services
         {
             // Arrange
             var userId = Guid.NewGuid();
-            var dto = TestData.CreateUserChangePasswordDto(userId, "senhaerrada", "novasenha");
+            var dto = TestData.CreateUserChangePasswordDto(userId, "senhaerrada", "novasenha1");
             var user = TestData.CreateUser("usuario", BCrypt.Net.BCrypt.HashPassword("senhacerta"));
             user.UserId = userId;
 
@@ -523,7 +533,7 @@ namespace StoreSyncBack.Tests.Unit.Services
         {
             // Arrange
             var userId = Guid.NewGuid();
-            var dto = TestData.CreateUserChangePasswordDto(userId, "qualquer", "novasenha");
+            var dto = TestData.CreateUserChangePasswordDto(userId, "qualquer", "novasenha1");
             var user = TestData.CreateUser("usuario");
             user.UserId = userId;
             user.Password = null;
@@ -564,9 +574,11 @@ namespace StoreSyncBack.Tests.Unit.Services
                 .Claims.First(c => c.Type == System.Security.Claims.ClaimTypes.Role || c.Type == "role").Value;
 
         [Fact]
-        public async Task Login_CredenciaisValidas_TokenContemPapelDoFuncionario()
+        public async Task Login_CredenciaisValidas_TokenContemPerfilDoUsuario()
         {
-            ArrangeLoginValido(role: "admin");
+            // Etapa 7: o perfil vem do usuário, não mais do papel do funcionário.
+            var user = ArrangeLoginValido(role: "vendedor");
+            user.ProfileId = AccessProfiles.Admin;
 
             var result = await _userService.Login(TestData.CreateUserLoginDto("admin", "admin123"));
 
@@ -597,6 +609,7 @@ namespace StoreSyncBack.Tests.Unit.Services
         public async Task RefreshAsync_TokenValido_RotacionaERetornaNovoPar()
         {
             var user = TestData.CreateUser("vendedor1");
+            user.ProfileId = AccessProfiles.Vendedor;
             var employee = TestData.CreateEmployee("vendedor");
             var atual = new RefreshToken
             {

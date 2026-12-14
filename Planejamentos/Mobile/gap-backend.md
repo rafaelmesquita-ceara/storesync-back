@@ -182,14 +182,35 @@ O resto (prévia, conflito de período com referência, bloqueio sem vendas, sem
    - FN5: controllers do financeiro sem try/catch; o desktop passa a receber 409 (antes 400) nessas regras
    - FN4: mantido `Residual de {ref}`; trocar para `{ref}-R1` é uma linha (`FinanceService.ReferenciaResidual`)
    - Validado na API real: 24 checagens da etapa 5 + etapas 1–4 OK
-6. **Comissões:** CM1
-7. **Acesso:** A1–A4, A6
+6. ✅ **Comissões** (mesma branch, 2026-12-14): CM1 (migration 014)
+   - Sem `reference` no POST, o banco gera em sequência (`00001`, `00002`…) e devolve no corpo do 201.
+     A sequence começa depois da maior referência só com números já existente. O desktop continua
+     informando a sua (usa `COM{ref}` na conta a pagar antes de criar a comissão); até 50 caracteres
+   - Códigos estáveis: período sobreposto → 409 `commission_overlap` com `conflictId` e
+     `conflictReference`; sem vendas → 409 `commission_no_sales` (antes 422 sem código)
+   - CM2 segue no app (`POST /api/finance`); vira endpoint transacional se o app precisar
+   - Validado na API real: 12 checagens da etapa 6 + etapas 1–5 OK
+7. ✅ **Acesso** (mesma branch, 2026-12-14): A1–A4, A6 e o restante de T1 (migration 015)
+   - Decisão (A3/A6, conforme o design): o perfil fica no **usuário**; o usuário pode existir sem funcionário.
+     `employee.role` vira só a função na loja. Migração: quem tinha funcionário `admin` virou Dono, os demais Gerente
+   - A1: perfis Dono (fixo), Gerente e Vendedor com Nada/Ver/Tudo por módulo (`GET/PUT /api/profiles`).
+     Filtro global confere a cada requisição: 403 `forbidden` com `module`, `required`, `level` e
+     `allowedProfiles` (o app mostra o cadeado e "quem pode"); `[ApenasAdmin]` → 403 `admin_only`.
+     `/me` traz `profileId`, `profileName`, `active` e `permissions`. Busca global respeita o perfil.
+     Mudança de perfil vale na hora (cache de 30 s limpo ao salvar)
+   - A2: `active`; inativo não entra (403 `user_inactive`), token já emitido para de valer (401) e as
+     sessões caem. Último Dono ativo não pode ser rebaixado/desativado/excluído (409 `last_admin`)
+   - A4: ≥ 8, letras e números, diferente da atual; erros com `field`. Redefinição pelo Dono:
+     `POST /api/users/{id}/reset-password` (derruba as sessões)
+   - A6: `employee_id` opcional, um usuário por funcionário (409 `employee_has_user`)
+   - Desktop: funcionários passam a ser editáveis por quem tem Tudo em Cadastros (antes só admin); a
+     opção "admin" do papel do funcionário não dá mais acesso; criar usuário pelo desktop gera Gerente
+   - Validado na API real: 48 checagens da etapa 7 + etapas 1–6 OK
 8. **Dashboards:** D1–D3
 
 ## Decisões de produto pendentes
 
-- Formato da referência do residual (`-R1` × atual) e da comissão
-- Papel no usuário ou no funcionário; usuário pode existir sem funcionário?
+- Formato da referência do residual (`-R1` × atual)
 - Significado de Inativo × Bloqueado para clientes (V4)
 - "A receber" por cliente: vincular `finance` ao cliente ou tirar o card
 - Metas: onde se configuram (falta tela) ou se saem da v1

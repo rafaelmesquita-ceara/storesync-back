@@ -21,10 +21,14 @@ namespace StoreSyncBack.Services
             _saleRepo = saleRepo;
         }
 
-        public async Task<GlobalSearchResult> SearchAsync(string? q, string? types, int limit = LimitePadrao)
+        public async Task<GlobalSearchResult> SearchAsync(string? q, string? types, int limit = LimitePadrao,
+            IReadOnlyCollection<string>? permitidos = null)
         {
             var termo = FiltroValidacao.Busca(q);
             var tipos = LerTipos(types);
+            // Módulo sem acesso some da busca (design: "Sem permissão").
+            if (permitidos != null)
+                tipos.IntersectWith(permitidos);
             var result = new GlobalSearchResult { Query = termo ?? string.Empty };
 
             if (termo == null || termo.Length < TamanhoMinimo)

@@ -6,6 +6,7 @@ using SharedModels.Interfaces;
 
 namespace StoreSyncBack.Controllers
 {
+    [Modulo(AccessModules.Cadastros)]
     [ApiController]
     [Route("api/[controller]")]
     public class EmployeesController : ControllerBase
@@ -43,7 +44,6 @@ namespace StoreSyncBack.Controllers
             return Ok(emp);
         }
 
-        [Authorize(Policy = Policies.Admin)]
 
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] Employee employee)
@@ -55,7 +55,6 @@ namespace StoreSyncBack.Controllers
             return CreatedAtAction(nameof(GetById), new { id = employee.EmployeeId }, employee);
         }
 
-        [Authorize(Policy = Policies.Admin)]
 
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] Employee employee)
@@ -68,7 +67,6 @@ namespace StoreSyncBack.Controllers
             return NoContent();
         }
 
-        [Authorize(Policy = Policies.Admin)]
 
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid id)

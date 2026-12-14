@@ -403,7 +403,16 @@ namespace StoreSyncBack.Tests.Unit.Services
         private static UserService Usuarios(Mock<IUserRepository> repo) => new(
             repo.Object, new Mock<IEmployeeRepository>().Object, new Mock<IRefreshTokenRepository>().Object,
             Options.Create(new JwtSettings { Key = "esta-e-uma-chave-super-secreta-32-chars", Issuer = "i", Audience = "a" }),
-            new Mock<IValidator<UserLoginDto>>().Object, new Mock<IValidator<UserChangePasswordDto>>().Object);
+            new Mock<IValidator<UserLoginDto>>().Object, new Mock<IValidator<UserChangePasswordDto>>().Object,
+            PerfisValidos().Object, new Mock<IAccessCache>().Object);
+
+        private static Mock<IAccessRepository> PerfisValidos()
+        {
+            var access = new Mock<IAccessRepository>();
+            access.Setup(r => r.GetProfileAsync(It.IsAny<string>())).ReturnsAsync((string id) => new AccessProfile { ProfileId = id, Name = id });
+            access.Setup(r => r.FindUserByEmployeeAsync(It.IsAny<Guid>(), It.IsAny<Guid?>())).ReturnsAsync(DuplicateCheck.None);
+            return access;
+        }
 
         [Fact]
         public async Task CreateUserAsync_LoginJaExiste_LancaDuplicateNoCampoLogin()

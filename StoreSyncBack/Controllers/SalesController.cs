@@ -1,3 +1,4 @@
+using StoreSyncBack.Auth;
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
@@ -6,6 +7,7 @@ using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
+    [Modulo(AccessModules.Vendas)]
     [ApiController]
     [Route("api/[controller]")]
     public class SalesController : ControllerBase

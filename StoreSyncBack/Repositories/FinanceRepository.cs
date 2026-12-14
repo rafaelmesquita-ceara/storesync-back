@@ -74,26 +74,7 @@ namespace StoreSyncBack.Repositories
 
         public async Task<PaginatedResult<Finance>> SearchFinanceAsync(FinanceFilter filter, DateTime today, int limit, int offset)
         {
-            var hoje = today.Date;
-            var f = new SqlFiltro()
-                .Busca(filter.Search, new[] { "reference", "description" })
-                .Periodo("due_date", filter.From, filter.To);
-            if (filter.Type.HasValue) f.E("type = @Type", "Type", filter.Type.Value);
-            if (filter.Status is { Count: > 0 }) f.E("status = ANY(@Status)", "Status", filter.Status.Distinct().ToArray());
-
-            // Atalhos dos cards: só títulos em aberto
-            switch (filter.Prazo)
-            {
-                case FinancePrazo.Vencidos:
-                    f.E($"status = {FinanceStatus.Aberto}").E("due_date < @Hoje", "Hoje", hoje);
-                    break;
-                case FinancePrazo.Hoje:
-                    f.E($"status = {FinanceStatus.Aberto}").E("due_date >= @Hoje", "Hoje", hoje).E("due_date < @Amanha", "Amanha", hoje.AddDays(1));
-                    break;
-                case FinancePrazo.Proximos7Dias:
-                    f.E($"status = {FinanceStatus.Aberto}").E("due_date >= @Amanha", "Amanha", hoje.AddDays(1)).E("due_date < @Limite", "Limite", hoje.AddDays(8));
-                    break;
-            }
+            var f = MontarFiltro(filter, today);
 
             // Só em aberto → o que vence primeiro no topo; senão, mais recentes primeiro
             var soAbertos = filter.Prazo != null || (filter.Status is { Count: > 0 } && filter.Status.All(s => s == FinanceStatus.Aberto));
@@ -117,6 +98,31 @@ namespace StoreSyncBack.Repositories
                 Limit = limit,
                 Offset = offset
             };
+        }
+
+        private static SqlFiltro MontarFiltro(FinanceFilter filter, DateTime today)
+        {
+            var hoje = today.Date;
+            var f = new SqlFiltro()
+                .Busca(filter.Search, new[] { "reference", "description" })
+                .Periodo("due_date", filter.From, filter.To);
+            if (filter.Type.HasValue) f.E("type = @Type", "Type", filter.Type.Value);
+            if (filter.Status is { Count: > 0 }) f.E("status = ANY(@Status)", "Status", filter.Status.Distinct().ToArray());
+
+            // Atalhos dos cards: só títulos em aberto
+            switch (filter.Prazo)
+            {
+                case FinancePrazo.Vencidos:
+                    f.E($"status = {FinanceStatus.Aberto}").E("due_date < @Hoje", "Hoje", hoje);
+                    break;
+                case FinancePrazo.Hoje:
+                    f.E($"status = {FinanceStatus.Aberto}").E("due_date >= @Hoje", "Hoje", hoje).E("due_date < @Amanha", "Amanha", hoje.AddDays(1));
+                    break;
+                case FinancePrazo.Proximos7Dias:
+                    f.E($"status = {FinanceStatus.Aberto}").E("due_date >= @Amanha", "Amanha", hoje.AddDays(1)).E("due_date < @Limite", "Limite", hoje.AddDays(8));
+                    break;
+            }
+            return f;
         }
 
         private sealed class FinanceSummaryRow
@@ -180,6 +186,43 @@ namespace StoreSyncBack.Repositories
                   AND title_type = {FinanceTitleType.Residual}
                 LIMIT 1;";
             return await _db.QueryFirstOrDefaultAsync<Finance?>(sql, new { ParentId = parentId });
+        }
+
+        /// <summary>
+        /// Cadeia do título: sobe pelo parent_id até o original e desce por todos os residuais.
+        /// </summary>
+        public async Task<IEnumerable<Finance>> GetChainAsync(Guid financeId)
+        {
+            var sql = $@"
+                WITH RECURSIVE acima AS (
+                    SELECT finance_id, parent_id FROM finance WHERE finance_id = @Id
+                    UNION ALL
+                    SELECT p.finance_id, p.parent_id
+                    FROM finance p JOIN acima a ON p.finance_id = a.parent_id
+                ),
+                raiz AS (
+                    SELECT finance_id FROM acima WHERE parent_id IS NULL LIMIT 1
+                ),
+                abaixo AS (
+                    SELECT finance_id FROM raiz
+                    UNION ALL
+                    SELECT c.finance_id
+                    FROM finance c JOIN abaixo b ON c.parent_id = b.finance_id
+                )
+                SELECT {SelectColumns}
+                FROM finance
+                WHERE finance_id IN (SELECT finance_id FROM abaixo)
+                ORDER BY created_at ASC;";
+            return await _db.QueryAsync<Finance>(sql, new { Id = financeId });
+        }
+
+        public async Task<FinanceSummaryBucket> GetFilteredTotalsAsync(FinanceFilter filter, DateTime today)
+        {
+            var f = MontarFiltro(filter, today);
+            return await _db.QuerySingleAsync<FinanceSummaryBucket>($@"
+                SELECT COUNT(*)::int AS Count, COALESCE(SUM(amount), 0) AS Total
+                FROM finance
+                {f.Where};", f.Params);
         }
 
         public async Task<int> CreateFinanceAsync(Finance finance)

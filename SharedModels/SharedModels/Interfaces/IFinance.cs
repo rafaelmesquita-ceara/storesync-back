@@ -2,6 +2,9 @@ namespace SharedModels.Interfaces;
 
 public interface IFinanceRepository
 {
+    /// <summary>Original e todos os residuais ligados a ele (em qualquer ponto da cadeia), do mais antigo ao mais novo.</summary>
+    Task<IEnumerable<Finance>> GetChainAsync(Guid financeId);
+    Task<FinanceSummaryBucket> GetFilteredTotalsAsync(FinanceFilter filter, DateTime today);
     Task<PaginatedResult<Finance>> SearchFinanceAsync(FinanceFilter filter, DateTime today, int limit, int offset);
     Task<FinanceSummary> GetFinanceSummaryAsync(int? type, DateTime today);
     Task<PaginatedResult<Finance>> GetAllFinanceAsync(int limit = 50, int offset = 0);

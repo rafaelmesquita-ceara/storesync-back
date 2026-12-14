@@ -88,3 +88,21 @@ public interface IClientSummaryService
     /// <summary>KeyNotFoundException se o cliente não existe.</summary>
     Task<ClientSummary> GetClientSummaryAsync(Guid clientId);
 }
+
+// ── Etapa 5: financeiro ──────────────────────────────────────────────
+
+public interface IFinanceSettlementService
+{
+    /// <summary>Mesmas validações da liquidação, sem gravar.</summary>
+    Task<SettlePreview> PreviewSettleAsync(Guid financeId, decimal settledAmount);
+    /// <summary>Linha do tempo original ↔ residuais. KeyNotFoundException se não existe.</summary>
+    Task<IEnumerable<Finance>> GetChainAsync(Guid financeId);
+}
+
+public interface IFinanceExportService
+{
+    /// <summary>Quantidade e total do que será exportado com esse filtro.</summary>
+    Task<FinanceSummaryBucket> PreviewExportAsync(FinanceFilter filter);
+    /// <param name="format">csv ou pdf.</param>
+    Task<ExportFile> ExportAsync(FinanceFilter filter, string? format);
+}

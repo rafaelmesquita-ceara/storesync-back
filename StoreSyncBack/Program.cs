@@ -154,6 +154,9 @@ services.AddScoped<IRefreshTokenRepository, StoreSyncBack.Repositories.RefreshTo
 services.Configure<StoreSyncBack.Services.EstoqueSettings>(configuration.GetSection("Estoque"));
 services.AddScoped<ISaleQueryService>(sp => (StoreSyncBack.Services.SaleService)sp.GetRequiredService<ISaleService>());
 services.AddScoped<IFinanceQueryService>(sp => (StoreSyncBack.Services.FinanceService)sp.GetRequiredService<IFinanceService>());
+services.AddScoped<IFinanceSettlementService>(sp => (StoreSyncBack.Services.FinanceService)sp.GetRequiredService<IFinanceService>());
+services.AddScoped<StoreSyncBack.Services.FinancePdfReportService>();
+services.AddScoped<IFinanceExportService, StoreSyncBack.Services.FinanceExportService>();
 services.AddScoped<IProductQueryService>(sp => (StoreSyncBack.Services.ProductService)sp.GetRequiredService<IProductService>());
 services.AddScoped<IClientQueryService>(sp => (StoreSyncBack.Services.ClientService)sp.GetRequiredService<IClientService>());
 services.AddScoped<IEmployeeQueryService>(sp => (StoreSyncBack.Services.EmployeeService)sp.GetRequiredService<IEmployeeService>());

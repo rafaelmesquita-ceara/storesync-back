@@ -2,6 +2,7 @@ using FluentAssertions;
 using Moq;
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 using StoreSyncBack.Services;
 using StoreSyncBack.Tests.Fixtures;
 using Xunit;
@@ -105,27 +106,28 @@ namespace StoreSyncBack.Tests.Unit.Services
         }
 
         [Fact]
-        public async Task DeleteFinanceAsync_StatusNaoAberto_LancaInvalidOperationException()
+        public async Task DeleteFinanceAsync_StatusNaoAberto_LancaFinanceNotOpen()
         {
             // Arrange
             var finance = TestData.CreateFinance(status: FinanceStatus.Liquidado);
             _repoMock.Setup(r => r.GetFinanceByIdAsync(finance.FinanceId)).ReturnsAsync(finance);
 
             // Act & Assert
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            var ex = await Assert.ThrowsAsync<BusinessException>(() =>
                 _service.DeleteFinanceAsync(finance.FinanceId));
             ex.Message.Should().Contain("aberto");
+            ex.Code.Should().Be("finance_not_open");
         }
 
         [Fact]
-        public async Task DeleteFinanceAsync_StatusLiquidadoParcialmente_LancaInvalidOperationException()
+        public async Task DeleteFinanceAsync_StatusLiquidadoParcialmente_LancaFinanceNotOpen()
         {
             // Arrange
             var finance = TestData.CreateFinance(status: FinanceStatus.LiquidadoParcialmente);
             _repoMock.Setup(r => r.GetFinanceByIdAsync(finance.FinanceId)).ReturnsAsync(finance);
 
             // Act & Assert
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            await Assert.ThrowsAsync<BusinessException>(() =>
                 _service.DeleteFinanceAsync(finance.FinanceId));
         }
 
@@ -190,16 +192,17 @@ namespace StoreSyncBack.Tests.Unit.Services
         }
 
         [Fact]
-        public async Task SettleAsync_ValorMaiorQueAmount_LancaInvalidOperationException()
+        public async Task SettleAsync_ValorMaiorQueAmount_LancaArgumentExceptionNoCampoSettledAmount()
         {
             // Arrange
             var finance = TestData.CreateFinanceWithAmount(500m);
             _repoMock.Setup(r => r.GetFinanceByIdAsync(finance.FinanceId)).ReturnsAsync(finance);
 
             // Act & Assert
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
                 _service.SettleAsync(finance.FinanceId, 600m, null));
             ex.Message.Should().Contain("maior que o valor da conta");
+            ex.ParamName.Should().Be("settledAmount");
         }
 
         [Fact]
@@ -246,7 +249,7 @@ namespace StoreSyncBack.Tests.Unit.Services
         }
 
         [Fact]
-        public async Task CancelSettlementAsync_StatusLiquidadoParcialmente_ResidualExiste_LancaInvalidOperationException()
+        public async Task CancelSettlementAsync_StatusLiquidadoParcialmente_ResidualExiste_LancaFinanceHasResidual()
         {
             // Arrange
             var finance = TestData.CreateFinance(status: FinanceStatus.LiquidadoParcialmente);
@@ -258,9 +261,11 @@ namespace StoreSyncBack.Tests.Unit.Services
             _repoMock.Setup(r => r.GetResidualByParentIdAsync(finance.FinanceId)).ReturnsAsync(residual);
 
             // Act & Assert
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            var ex = await Assert.ThrowsAsync<BusinessException>(() =>
                 _service.CancelSettlementAsync(finance.FinanceId));
             ex.Message.Should().Contain("residual");
+            ex.Code.Should().Be("finance_has_residual");
+            ex.Extensions["residualId"].Should().Be(residual.FinanceId);
         }
 
         [Fact]
@@ -280,14 +285,14 @@ namespace StoreSyncBack.Tests.Unit.Services
         }
 
         [Fact]
-        public async Task CancelSettlementAsync_StatusAberto_LancaInvalidOperationException()
+        public async Task CancelSettlementAsync_StatusAberto_LancaFinanceNotSettled()
         {
             // Arrange
             var finance = TestData.CreateFinance(status: FinanceStatus.Aberto);
             _repoMock.Setup(r => r.GetFinanceByIdAsync(finance.FinanceId)).ReturnsAsync(finance);
 
             // Act & Assert
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            await Assert.ThrowsAsync<BusinessException>(() =>
                 _service.CancelSettlementAsync(finance.FinanceId));
         }
 

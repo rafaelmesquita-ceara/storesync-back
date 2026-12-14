@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using SharedModels;
 using SharedModels.Interfaces;
-using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Controllers
 {
@@ -10,12 +9,10 @@ namespace StoreSyncBack.Controllers
     public class FinanceController : ControllerBase
     {
         private readonly IFinanceService _service;
-        private readonly ILogger<FinanceController> _logger;
 
-        public FinanceController(IFinanceService service, ILogger<FinanceController> logger)
+        public FinanceController(IFinanceService service)
         {
             _service = service;
-            _logger = logger;
         }
 
         /// <summary>Lista com filtros: type, status (pode repetir), from/to (vencimento), search (referência ou descrição), prazo (vencidos|hoje|proximos7).</summary>
@@ -33,12 +30,43 @@ namespace StoreSyncBack.Controllers
             return Ok(await queries.GetFinanceSummaryAsync(type));
         }
 
+        /// <summary>Prévia da exportação: quantidade de títulos e valor total com os mesmos filtros da lista.</summary>
+        [HttpGet("export/preview")]
+        public async Task<IActionResult> ExportPreview([FromQuery] FinanceFilter filter, [FromServices] IFinanceExportService export)
+        {
+            return Ok(await export.PreviewExportAsync(filter));
+        }
+
+        /// <summary>Exporta a lista filtrada: format=csv (Excel pt-BR, separador ;) ou pdf.</summary>
+        [HttpGet("export")]
+        public async Task<IActionResult> Export([FromQuery] FinanceFilter filter, [FromQuery] string? format,
+            [FromServices] IFinanceExportService export)
+        {
+            var file = await export.ExportAsync(filter, format);
+            return File(file.Content, file.ContentType, file.FileName);
+        }
+
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
         {
             var finance = await _service.GetFinanceByIdAsync(id);
             if (finance == null) return NotFound();
             return Ok(finance);
+        }
+
+        /// <summary>Título original e todos os residuais gerados a partir dele, em ordem de criação.</summary>
+        [HttpGet("{id:guid}/chain")]
+        public async Task<IActionResult> GetChain(Guid id, [FromServices] IFinanceSettlementService settlement)
+        {
+            return Ok(await settlement.GetChainAsync(id));
+        }
+
+        /// <summary>Prévia da liquidação: status resultante, residual e texto de confirmação.</summary>
+        [HttpGet("{id:guid}/settle-preview")]
+        public async Task<IActionResult> SettlePreview(Guid id, [FromQuery] decimal amount,
+            [FromServices] IFinanceSettlementService settlement)
+        {
+            return Ok(await settlement.PreviewSettleAsync(id, amount));
         }
 
         [HttpPost]
@@ -65,62 +93,23 @@ namespace StoreSyncBack.Controllers
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            try
-            {
-                var affected = await _service.DeleteFinanceAsync(id);
-                if (affected <= 0) return NotFound();
-                return NoContent();
-            }
-            catch (InvalidOperationException ex) when (ex is not BusinessException)
-            {
-                _logger.LogWarning(ex, "Operação inválida ao deletar finance");
-                return BadRequest(ex.Message);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                _logger.LogWarning(ex, "Finance não encontrado ao deletar");
-                return NotFound(ex.Message);
-            }
+            var affected = await _service.DeleteFinanceAsync(id);
+            if (affected <= 0) return NotFound();
+            return NoContent();
         }
 
         [HttpPost("{id:guid}/settle")]
         public async Task<IActionResult> Settle(Guid id, [FromBody] SettleRequest request)
         {
-            try
-            {
-                await _service.SettleAsync(id, request.SettledAmount, request.Note);
-                return NoContent();
-            }
-            catch (InvalidOperationException ex) when (ex is not BusinessException)
-            {
-                _logger.LogWarning(ex, "Operação inválida ao liquidar finance");
-                return BadRequest(ex.Message);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                _logger.LogWarning(ex, "Finance não encontrado ao liquidar");
-                return NotFound(ex.Message);
-            }
+            await _service.SettleAsync(id, request.SettledAmount, request.Note);
+            return NoContent();
         }
 
         [HttpDelete("{id:guid}/settle")]
         public async Task<IActionResult> CancelSettlement(Guid id)
         {
-            try
-            {
-                await _service.CancelSettlementAsync(id);
-                return NoContent();
-            }
-            catch (InvalidOperationException ex) when (ex is not BusinessException)
-            {
-                _logger.LogWarning(ex, "Operação inválida ao cancelar liquidação");
-                return BadRequest(ex.Message);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                _logger.LogWarning(ex, "Finance não encontrado ao cancelar liquidação");
-                return NotFound(ex.Message);
-            }
+            await _service.CancelSettlementAsync(id);
+            return NoContent();
         }
     }
 

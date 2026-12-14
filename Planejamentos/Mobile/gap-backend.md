@@ -168,7 +168,20 @@ O resto (prévia, conflito de período com referência, bloqueio sem vendas, sem
    - K5: `GET /api/clients/{id}/summary` (totalComprado, compras, ticketMedio, ultimaCompra; `aReceber` nulo
      até K6). A lista de vendas passou a trazer `itemsCount` e `paymentMethodsLabel` ("Pix + Dinheiro")
    - Validado na API real: 35 checagens da etapa 4 + etapas 1–3 OK
-5. **Financeiro:** FN2, FN3, decisão FN4
+5. ✅ **Financeiro** (mesma branch, 2026-12-14): FN2, FN3, FN5 — FN4 aguarda decisão
+   - FN3: editar, excluir ou liquidar título que não está Aberto → 409 `finance_not_open` (com `status`).
+     Antes era possível liquidar duas vezes o mesmo título (bug). Cancelar liquidação de título aberto →
+     409 `finance_not_settled`; com residual vinculado → 409 `finance_has_residual` com `residualId` e
+     `residualReference`. Valor maior que o título → 400 no campo `settledAmount`
+   - Prévia da liquidação para a tela de confirmação: `GET /api/finance/{id}/settle-preview?amount=`
+     (status resultante, residual, referência e o texto "Liquidar R$ 1.500,00 e gerar residual de R$ 500,00")
+   - Cadeia do título: `GET /api/finance/{id}/chain` (original + residuais, a partir de qualquer elo)
+   - FN2: `GET /api/finance/export/preview` (count/total com os filtros da lista) e
+     `GET /api/finance/export?format=csv|pdf` (mesmos filtros; CSV com BOM e `;` para o Excel pt-BR,
+     proteção contra fórmula; PDF A4 paisagem). Acima de 10.000 títulos → 409 `export_too_large`
+   - FN5: controllers do financeiro sem try/catch; o desktop passa a receber 409 (antes 400) nessas regras
+   - FN4: mantido `Residual de {ref}`; trocar para `{ref}-R1` é uma linha (`FinanceService.ReferenciaResidual`)
+   - Validado na API real: 24 checagens da etapa 5 + etapas 1–4 OK
 6. **Comissões:** CM1
 7. **Acesso:** A1–A4, A6
 8. **Dashboards:** D1–D3

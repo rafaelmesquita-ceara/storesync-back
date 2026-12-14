@@ -8,20 +8,27 @@
 
 | Método | Rota |
 |---|---|
-| GET | `/api/Finance` / `/api/Finance?type={1\|2}` |
+| GET | `/api/Finance` — filtros: `type`, `status` (pode repetir), `from`/`to` (vencimento), `search` (referência/descrição), `prazo` (vencidos\|hoje\|proximos7), `limit`, `offset` |
+| GET | `/api/Finance/summary?type=` — cards: vencidos, vence hoje, próximos 7 dias, em aberto |
 | GET | `/api/Finance/{id}` |
+| GET | `/api/Finance/{id}/chain` — original + residuais, em ordem de criação |
+| GET | `/api/Finance/{id}/settle-preview?amount=` — status resultante, residual, referência e texto de confirmação |
 | POST | `/api/Finance` |
-| PUT | `/api/Finance/{id}` |
+| PUT | `/api/Finance/{id}` — só Status=Aberto |
 | DELETE | `/api/Finance/{id}` — só Status=Aberto |
-| POST | `/api/Finance/{id}/settle` — `{ settledAmount, note }` |
+| POST | `/api/Finance/{id}/settle` — `{ settledAmount, note }`, só Status=Aberto |
 | DELETE | `/api/Finance/{id}/settle` — cancela liquidação |
+| GET | `/api/Finance/export/preview` — `{ count, total }` com os filtros da lista |
+| GET | `/api/Finance/export?format=csv\|pdf` — mesmos filtros da lista |
 
 ## Regras
 
-- Só exclui títulos Abertos
+- Editar, excluir e liquidar: só títulos Abertos → senão 409 `finance_not_open`
+- `0 < SettledAmount <= Amount`, senão 400 no campo `settledAmount`
 - `SettledAmount == Amount` → Status 2 (Liquidado)
-- `SettledAmount < Amount` → Status 3 + gera Residual com valor restante
-- Cancelar liquidação de status 3: só se Residual associado já foi excluído
+- `SettledAmount < Amount` → Status 3 + gera Residual (`Residual de {ref}`) com o valor restante e o mesmo vencimento
+- Cancelar liquidação: título Aberto → 409 `finance_not_settled`; com Residual vinculado → 409 `finance_has_residual` (`residualId`, `residualReference`): exclua ou desfaça o residual antes
+- Exportação: até 10.000 títulos (acima → 409 `export_too_large`). CSV em UTF-8 com BOM, separador `;`, números e datas pt-BR, células iniciadas por `= + - @` prefixadas com `'`. PDF em A4 paisagem com filtros e totais no cabeçalho. Nome: `Financeiro_{aaaaMMdd_HHmm}`
 
 ## Frontend
 

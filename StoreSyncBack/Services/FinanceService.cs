@@ -1,9 +1,10 @@
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Services
 {
-    public class FinanceService : IFinanceService, IFinanceQueryService
+    public class FinanceService : IFinanceService, IFinanceQueryService, IFinanceSettlementService
     {
         private readonly IFinanceRepository _repo;
 
@@ -52,14 +53,19 @@ namespace StoreSyncBack.Services
 
         public Task<PaginatedResult<Finance>> SearchFinanceAsync(FinanceFilter filter, int limit = 50, int offset = 0)
         {
+            NormalizarFiltro(filter);
+            return _repo.SearchFinanceAsync(filter, BrazilDateTime.Now.Date, limit, offset);
+        }
+
+        /// <summary>Também usado pela exportação: mesmo filtro, mesmas regras.</summary>
+        internal static void NormalizarFiltro(FinanceFilter filter)
+        {
             filter.Search = FiltroValidacao.Busca(filter.Search);
             FiltroValidacao.Periodo(filter.From, filter.To);
             ValidarTipo(filter.Type);
             foreach (var status in filter.Status ?? new List<int>())
                 FiltroValidacao.Status(status, "status", FinanceStatus.Aberto, FinanceStatus.Liquidado, FinanceStatus.LiquidadoParcialmente);
             filter.Prazo = FiltroValidacao.Opcao(filter.Prazo, FinancePrazo.Todos, "prazo");
-
-            return _repo.SearchFinanceAsync(filter, BrazilDateTime.Now.Date, limit, offset);
         }
 
         public Task<FinanceSummary> GetFinanceSummaryAsync(int? type)
@@ -71,6 +77,7 @@ namespace StoreSyncBack.Services
         private static void ValidarTipo(int? type) =>
             FiltroValidacao.Status(type, "type", FinanceType.Pagar, FinanceType.Receber);
 
+        /// <summary>Só títulos em aberto podem ser editados (liquidado tem histórico e talvez residual).</summary>
         public async Task<int> UpdateFinanceAsync(Finance finance)
         {
             if (finance == null)
@@ -81,6 +88,13 @@ namespace StoreSyncBack.Services
 
             if (finance.Amount <= 0)
                 throw new ArgumentException("Valor deve ser maior que zero.", nameof(finance.Amount));
+
+            var atual = await _repo.GetFinanceByIdAsync(finance.FinanceId);
+            if (atual == null)
+                return 0;
+
+            if (atual.Status != FinanceStatus.Aberto)
+                throw NaoAberto(atual, "editados");
 
             return await _repo.UpdateFinanceAsync(finance);
         }
@@ -95,41 +109,25 @@ namespace StoreSyncBack.Services
                 throw new KeyNotFoundException("Registro financeiro não encontrado.");
 
             if (finance.Status != FinanceStatus.Aberto)
-                throw new InvalidOperationException("Apenas registros em aberto podem ser excluídos.");
+                throw NaoAberto(finance, "excluídos");
 
             return await _repo.DeleteFinanceAsync(financeId);
         }
 
         public async Task SettleAsync(Guid financeId, decimal settledAmount, string? note)
         {
-            if (financeId == Guid.Empty)
-                throw new ArgumentException("FinanceId inválido.", nameof(financeId));
-
-            var finance = await _repo.GetFinanceByIdAsync(financeId);
-            if (finance == null)
-                throw new KeyNotFoundException("Registro financeiro não encontrado.");
-
-            if (settledAmount <= 0)
-                throw new ArgumentException("O valor liquidado deve ser maior que zero.");
-
-            if (settledAmount > finance.Amount)
-                throw new InvalidOperationException("O valor liquidado não pode ser maior que o valor da conta.");
-
+            var (finance, preview) = await PrepararLiquidacaoAsync(financeId, settledAmount);
             var settledAt = BrazilDateTime.Now;
 
-            if (settledAmount == finance.Amount)
-            {
-                await _repo.SettleAsync(financeId, settledAmount, settledAt, note, FinanceStatus.Liquidado);
-            }
-            else
-            {
-                await _repo.SettleAsync(financeId, settledAmount, settledAt, note, FinanceStatus.LiquidadoParcialmente);
+            await _repo.SettleAsync(financeId, settledAmount, settledAt, note, preview.Status);
 
+            if (preview.Status == FinanceStatus.LiquidadoParcialmente)
+            {
                 var residual = new Finance
                 {
-                    Amount      = finance.Amount - settledAmount,
+                    Amount      = preview.ValorResidual,
                     Description = finance.Description,
-                    Reference   = $"Residual de {finance.Reference}",
+                    Reference   = preview.ReferenciaResidual,
                     DueDate     = finance.DueDate,
                     Type        = finance.Type,
                     TitleType   = FinanceTitleType.Residual,
@@ -142,6 +140,19 @@ namespace StoreSyncBack.Services
             }
         }
 
+        public async Task<SettlePreview> PreviewSettleAsync(Guid financeId, decimal settledAmount)
+        {
+            var (_, preview) = await PrepararLiquidacaoAsync(financeId, settledAmount);
+            return preview;
+        }
+
+        public async Task<IEnumerable<Finance>> GetChainAsync(Guid financeId)
+        {
+            _ = await _repo.GetFinanceByIdAsync(financeId)
+                ?? throw new KeyNotFoundException("Registro financeiro não encontrado.");
+            return await _repo.GetChainAsync(financeId);
+        }
+
         public async Task CancelSettlementAsync(Guid financeId)
         {
             if (financeId == Guid.Empty)
@@ -152,18 +163,61 @@ namespace StoreSyncBack.Services
                 throw new KeyNotFoundException("Registro financeiro não encontrado.");
 
             if (finance.Status == FinanceStatus.Aberto)
-                throw new InvalidOperationException("Este registro já está em aberto.");
+                throw new BusinessException("finance_not_settled", "Este título já está em aberto.");
 
             if (finance.Status == FinanceStatus.LiquidadoParcialmente)
             {
                 var residual = await _repo.GetResidualByParentIdAsync(financeId);
                 if (residual != null)
-                    throw new InvalidOperationException(
-                        "Não é possível cancelar a liquidação pois existe um registro residual vinculado. " +
-                        "Exclua o registro residual primeiro e tente novamente.");
+                    throw new BusinessException("finance_has_residual",
+                            $"Não é possível cancelar a liquidação: existe o residual {residual.Reference} vinculado. " +
+                            "Exclua o residual primeiro e tente novamente.")
+                        .With("residualId", residual.FinanceId)
+                        .With("residualReference", residual.Reference);
             }
 
             await _repo.CancelSettlementAsync(financeId);
         }
+
+        /// <summary>Validações da liquidação e o resultado previsto (usado pela prévia e pelo liquidar).</summary>
+        private async Task<(Finance Finance, SettlePreview Preview)> PrepararLiquidacaoAsync(Guid financeId, decimal settledAmount)
+        {
+            if (financeId == Guid.Empty)
+                throw new ArgumentException("FinanceId inválido.", nameof(financeId));
+
+            var finance = await _repo.GetFinanceByIdAsync(financeId)
+                ?? throw new KeyNotFoundException("Registro financeiro não encontrado.");
+
+            if (finance.Status != FinanceStatus.Aberto)
+                throw NaoAberto(finance, "liquidados");
+
+            if (settledAmount <= 0)
+                throw new ArgumentException("O valor liquidado deve ser maior que zero.", nameof(settledAmount));
+
+            if (settledAmount > finance.Amount)
+                throw new ArgumentException(
+                    $"O valor liquidado não pode ser maior que o valor da conta ({Formatacao.Reais(finance.Amount)}).", nameof(settledAmount));
+
+            var total = settledAmount == finance.Amount;
+            var residual = finance.Amount - settledAmount;
+
+            return (finance, new SettlePreview
+            {
+                Status = total ? FinanceStatus.Liquidado : FinanceStatus.LiquidadoParcialmente,
+                ValorLiquidado = settledAmount,
+                ValorResidual = total ? 0m : residual,
+                ReferenciaResidual = total ? null : ReferenciaResidual(finance),
+                Descricao = total
+                    ? $"Liquidar {Formatacao.Reais(settledAmount)}"
+                    : $"Liquidar {Formatacao.Reais(settledAmount)} e gerar residual de {Formatacao.Reais(residual)}"
+            });
+        }
+
+        /// <summary>FN4 (decisão pendente): hoje "Residual de {ref}"; o design propõe "{ref}-R1".</summary>
+        private static string ReferenciaResidual(Finance original) => $"Residual de {original.Reference}";
+
+        private static BusinessException NaoAberto(Finance finance, string acao) =>
+            new BusinessException("finance_not_open", $"Só títulos em aberto podem ser {acao}.")
+                .With("status", finance.Status);
     }
 }

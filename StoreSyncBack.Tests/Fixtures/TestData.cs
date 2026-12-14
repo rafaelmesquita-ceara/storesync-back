@@ -57,7 +57,7 @@ namespace StoreSyncBack.Tests.Fixtures
         private static readonly Faker<User> UserFaker = new Faker<User>("pt_BR")
             .RuleFor(u => u.UserId, f => Guid.NewGuid())
             .RuleFor(u => u.Login, f => f.Internet.UserName())
-            .RuleFor(u => u.Password, f => f.Internet.Password(10))
+            .RuleFor(u => u.Password, f => f.Random.AlphaNumeric(8) + "a1") // sempre atende à SenhaPolitica (letras e números)
             .RuleFor(u => u.EmployeeId, f => Guid.NewGuid());
 
         public static User CreateUser(string? login = null, string? password = null)

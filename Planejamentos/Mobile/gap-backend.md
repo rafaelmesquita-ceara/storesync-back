@@ -206,7 +206,17 @@ O resto (prévia, conflito de período com referência, bloqueio sem vendas, sem
    - Desktop: funcionários passam a ser editáveis por quem tem Tudo em Cadastros (antes só admin); a
      opção "admin" do papel do funcionário não dá mais acesso; criar usuário pelo desktop gera Gerente
    - Validado na API real: 48 checagens da etapa 7 + etapas 1–6 OK
-8. **Dashboards:** D1–D3
+8. ✅ **Dashboards** (mesma branch, 2026-12-14): D1, D2 — D3 (metas) aguarda decisão
+   - D1: `GET /api/dashboard/inicio`: bloco da loja só para quem vê o Financeiro (vendas de hoje × ontem
+     no mesmo horário, ticket, itens, a receber hoje, a pagar vencido com dias, últimas vendas) e bloco do
+     vendedor para quem tem funcionário (minhas vendas, prévia da comissão do mês, vendas abertas, acabando)
+   - D2: `GET /api/dashboard/{geral|vendas|estoque|financeiro}?periodo=hoje|7d|mes|ano`: 4 indicadores
+     (valor cru + texto pt-BR + variação vs. o mesmo trecho do período anterior + `goodWhen`), 1 gráfico e
+     1 lista, como no design. Exige Dashboards: Ver; a aba financeiro e o "saldo previsto" exigem Financeiro
+   - D3: `meta` vem nula até haver cadastro de metas
+   - Achado: a fixture de testes gerava senha aleatória que às vezes não passava na política da etapa 7
+     (teste intermitente); corrigida
+   - Validado na API real: 31 checagens da etapa 8 + etapas 1–7 OK
 
 ## Decisões de produto pendentes
 

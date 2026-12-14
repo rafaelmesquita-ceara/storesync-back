@@ -57,3 +57,4 @@ Swagger: `http://localhost:5269/swagger`
 | Comissionamento | `Planejamentos/Documentacao/comissionamento.md` |
 | PDV / Vendas | `Planejamentos/Documentacao/pdv.md` |
 | Clientes | `Planejamentos/Documentacao/clientes.md` |
+| Início / Dashboards | `Planejamentos/Documentacao/dashboards.md` |

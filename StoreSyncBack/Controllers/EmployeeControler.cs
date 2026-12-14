@@ -27,6 +27,14 @@ namespace StoreSyncBack.Controllers
             return Ok(await queries.SearchEmployeesAsync(filter, limit, offset));
         }
 
+        /// <summary>CPF já é de outro funcionário?</summary>
+        [HttpGet("exists")]
+        public async Task<IActionResult> Exists([FromQuery] string? cpf, [FromQuery] Guid? excludeId,
+            [FromServices] IDuplicateCheckService checks)
+        {
+            return Ok(await checks.CheckEmployeeCpfAsync(cpf, excludeId));
+        }
+
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
         {

@@ -175,8 +175,7 @@ namespace StoreSyncBack.Repositories
                     name = @Name,
                     category_id = @CategoryId,
                     price = @Price,
-                    cost_price = @CostPrice,
-                    stock_quantity = @StockQuantity
+                    cost_price = @CostPrice
                 WHERE product_id = @ProductId;
             ";
 
@@ -187,7 +186,6 @@ namespace StoreSyncBack.Repositories
                 CategoryId = product.CategoryId,
                 product.Price,
                 product.CostPrice,
-                product.StockQuantity,
                 product.ProductId
             });
 
@@ -200,5 +198,128 @@ namespace StoreSyncBack.Repositories
             var affected = await _db.ExecuteAsync(sql, new { Id = productId });
             return affected;
         }
+
+        // ── Etapa 4: duplicidade e estoque ──────────────────────────────
+
+        public async Task<DuplicateCheck> FindDuplicateReferenceAsync(string reference, Guid? excludeId)
+        {
+            return await _db.QueryFirstOrDefaultAsync<DuplicateCheck>(@"
+                SELECT TRUE AS ""Exists"", product_id AS Id, name AS Name, reference AS Reference
+                FROM product
+                WHERE lower(reference) = lower(@Valor)
+                  AND (@ExcludeId::uuid IS NULL OR product_id <> @ExcludeId::uuid)
+                LIMIT 1;", new { Valor = reference, ExcludeId = excludeId }) ?? DuplicateCheck.None;
+        }
+
+        public async Task<StockMovement?> ApplyStockMovementAsync(StockMovement movement, int? delta, int? novoTotal)
+        {
+            if (_db.State != ConnectionState.Open)
+                _db.Open();
+
+            using var transaction = _db.BeginTransaction();
+            try
+            {
+                // Trava a linha: venda e ajuste ao mesmo tempo não se perdem.
+                var atual = await _db.ExecuteScalarAsync<int?>(
+                    "SELECT stock_quantity FROM product WHERE product_id = @Id FOR UPDATE;",
+                    new { Id = movement.ProductId }, transaction)
+                    ?? throw new KeyNotFoundException("Produto não encontrado.");
+
+                var novo = novoTotal ?? atual + (delta ?? 0);
+                if (novo < 0)
+                {
+                    transaction.Rollback();
+                    return null;
+                }
+
+                await _db.ExecuteAsync(
+                    "UPDATE product SET stock_quantity = @Novo WHERE product_id = @Id;",
+                    new { Novo = novo, Id = movement.ProductId }, transaction);
+
+                movement.StockBefore = atual;
+                movement.StockAfter = novo;
+                movement.Quantity = novo - atual;
+                await InserirMovimentoAsync(_db, movement, transaction);
+
+                transaction.Commit();
+                return movement;
+            }
+            catch
+            {
+                if (transaction.Connection != null) transaction.Rollback();
+                throw;
+            }
+        }
+
+        public Task RecordStockMovementAsync(StockMovement movement) =>
+            InserirMovimentoAsync(_db, movement, null);
+
+        /// <summary>Também usado pelo SaleRepository dentro da transação de finalizar/cancelar.</summary>
+        internal static Task InserirMovimentoAsync(IDbConnection db, StockMovement m, IDbTransaction? transaction) =>
+            db.ExecuteAsync(@"
+                INSERT INTO stock_movement
+                    (movement_id, product_id, type, quantity, stock_before, stock_after, reason, note, sale_id, user_id, created_at)
+                VALUES
+                    (@MovementId, @ProductId, @Type, @Quantity, @StockBefore, @StockAfter, @Reason, @Note, @SaleId, @UserId, @CreatedAt);",
+                new
+                {
+                    MovementId = m.MovementId == Guid.Empty ? Guid.NewGuid() : m.MovementId,
+                    m.ProductId,
+                    Type = (short)m.Type,
+                    m.Quantity,
+                    m.StockBefore,
+                    m.StockAfter,
+                    m.Reason,
+                    m.Note,
+                    m.SaleId,
+                    m.UserId,
+                    CreatedAt = m.CreatedAt == default ? BrazilDateTime.Now : m.CreatedAt
+                }, transaction);
+
+        public async Task<PaginatedResult<StockMovement>> GetStockMovementsAsync(Guid productId, int limit, int offset)
+        {
+            var totalCount = await _db.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM stock_movement WHERE product_id = @Id;", new { Id = productId });
+
+            var items = await _db.QueryAsync<StockMovement>(@"
+                SELECT
+                    m.movement_id  AS MovementId,
+                    m.product_id   AS ProductId,
+                    m.type         AS Type,
+                    m.quantity     AS Quantity,
+                    m.stock_before AS StockBefore,
+                    m.stock_after  AS StockAfter,
+                    m.reason       AS Reason,
+                    m.note         AS Note,
+                    m.sale_id      AS SaleId,
+                    s.referencia   AS SaleReference,
+                    m.user_id      AS UserId,
+                    u.login        AS UserLogin,
+                    m.created_at   AS CreatedAt
+                FROM stock_movement m
+                LEFT JOIN sale s ON s.sale_id = m.sale_id
+                LEFT JOIN ""user"" u ON u.user_id = m.user_id
+                WHERE m.product_id = @Id
+                ORDER BY m.created_at DESC
+                LIMIT @Limit OFFSET @Offset;", new { Id = productId, Limit = limit, Offset = offset });
+
+            return new PaginatedResult<StockMovement>
+            {
+                Items = items,
+                TotalCount = totalCount,
+                Limit = limit,
+                Offset = offset
+            };
+        }
+
+        public Task<ProductSalesSummary> GetSalesSummaryAsync(Guid productId, DateTime from) =>
+            _db.QuerySingleAsync<ProductSalesSummary>($@"
+                SELECT COALESCE(SUM(si.quantity), 0)::int AS Quantidade,
+                       COALESCE(SUM(si.total_price), 0) AS Total
+                FROM sale_item si
+                JOIN sale s ON s.sale_id = si.sale_id
+                WHERE si.product_id = @Id
+                  AND s.status = {SaleStatus.Finalizada}
+                  AND s.sale_date >= @From;", new { Id = productId, From = from.Date });
     }
 }

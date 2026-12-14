@@ -65,6 +65,11 @@ namespace StoreSyncBack.Repositories
                     s.created_at AS CreatedAt,
                     COALESCE((SELECT SUM(si.cost_price * si.quantity)
                                FROM sale_item si WHERE si.sale_id = s.sale_id), 0) AS TotalCostSnapshot,
+                    COALESCE((SELECT SUM(si.quantity) FROM sale_item si WHERE si.sale_id = s.sale_id), 0)::int AS ItemsCount,
+                    (SELECT string_agg(DISTINCT pm.name, ' + ')
+                       FROM sale_payment sp
+                       JOIN payment_method pm ON pm.payment_method_id = sp.payment_method_id
+                      WHERE sp.sale_id = s.sale_id) AS PaymentMethodsLabel,
                     e.name AS Name,
                     e.employee_id AS EmployeeId,
                     e.cpf AS Cpf,
@@ -317,7 +322,7 @@ namespace StoreSyncBack.Repositories
                 foreach (var item in itemList)
                 {
                     var stock = await _db.ExecuteScalarAsync<int>(
-                        "SELECT stock_quantity FROM product WHERE product_id = @Id;",
+                        "SELECT stock_quantity FROM product WHERE product_id = @Id FOR UPDATE;",
                         new { Id = item.ProductId }, transaction);
 
                     if (item.Quantity > stock)
@@ -326,6 +331,17 @@ namespace StoreSyncBack.Repositories
                     await _db.ExecuteAsync(
                         "UPDATE product SET stock_quantity = stock_quantity - @Qty WHERE product_id = @Id;",
                         new { Qty = item.Quantity, Id = item.ProductId }, transaction);
+
+                    await ProductRepository.InserirMovimentoAsync(_db, new StockMovement
+                    {
+                        ProductId = item.ProductId,
+                        Type = StockMovementType.Venda,
+                        Quantity = -item.Quantity,
+                        StockBefore = stock,
+                        StockAfter = stock - item.Quantity,
+                        Reason = "Venda",
+                        SaleId = saleId
+                    }, transaction);
                 }
 
                 var affected = await _db.ExecuteAsync(
@@ -369,9 +385,20 @@ namespace StoreSyncBack.Repositories
 
                     foreach (var item in items)
                     {
-                        await _db.ExecuteAsync(
-                            "UPDATE product SET stock_quantity = stock_quantity + @Qty WHERE product_id = @Id;",
+                        var depois = await _db.ExecuteScalarAsync<int>(
+                            "UPDATE product SET stock_quantity = stock_quantity + @Qty WHERE product_id = @Id RETURNING stock_quantity;",
                             new { Qty = item.Quantity, Id = item.ProductId }, transaction);
+
+                        await ProductRepository.InserirMovimentoAsync(_db, new StockMovement
+                        {
+                            ProductId = item.ProductId,
+                            Type = StockMovementType.CancelamentoVenda,
+                            Quantity = item.Quantity,
+                            StockBefore = depois - item.Quantity,
+                            StockAfter = depois,
+                            Reason = "Cancelamento de venda",
+                            SaleId = saleId
+                        }, transaction);
                     }
                 }
 

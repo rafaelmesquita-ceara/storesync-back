@@ -151,7 +151,23 @@ O resto (prévia, conflito de período com referência, bloqueio sem vendas, sem
    - `GET /api/search?q=&types=products,clients,sales&limit=5` (mín. 2 caracteres; máx. 20 por tipo)
    - Filtro inválido → 400 com `field` (`sort`, `status`, `from`, `prazo`, `estoque`, `types`...)
    - Validado na API real: 41 checagens da etapa 3 + etapas 1 e 2 OK
-4. **Cadastros:** K2–K6
+4. ✅ **Cadastros** (mesma branch, 2026-12-14): K2, K3, K4, K5 (migration 013). K6 aguarda decisão; K7/K8 saíram na etapa 2
+   - K3: tabela `stock_movement` (histórico com estoque antes/depois). `POST /api/products/{id}/stock-adjustments`
+     (`tipo` entrada|saida|definir, `quantidade`, `motivo` obrigatório, `observacao`) → 409 `negative_stock`
+     (extensão `available`) se ficaria negativo; aplica travando a linha do produto.
+     `GET .../stock-movements` (vendas com a referência, cancelamentos, ajustes com o usuário, estoque inicial)
+     e `GET .../sales-summary?dias=30`. Vendas antigas foram importadas para o histórico pela migration
+   - Desktop: o PUT do produto continua mudando o estoque, mas agora vira o movimento "Edição do cadastro"; o
+     UPDATE do produto não grava mais `stock_quantity` (não apaga baixa de venda concorrente)
+   - K4: código/EAN, nome de categoria (sem diferenciar maiúsculas), CPF/CNPJ (só dígitos), e-mail de cliente,
+     CPF de funcionário e login → 409 `duplicate` com `field`, `conflictId`, `conflictName`, `conflictReference`
+     ("Este CPF já é de Ana Souza · CLI00012."). `GET .../exists` em products (reference), categories (name),
+     clients (cpfCnpj ou email), employees (cpf), users (login), todos com `excludeId`
+   - K2: funcionário com vendas → 409 `employee_has_sales` (ou `employee_has_commissions`) com `salesCount`,
+     `userId` e `userLogin` para o app oferecer tirar o acesso
+   - K5: `GET /api/clients/{id}/summary` (totalComprado, compras, ticketMedio, ultimaCompra; `aReceber` nulo
+     até K6). A lista de vendas passou a trazer `itemsCount` e `paymentMethodsLabel` ("Pix + Dinheiro")
+   - Validado na API real: 35 checagens da etapa 4 + etapas 1–3 OK
 5. **Financeiro:** FN2, FN3, decisão FN4
 6. **Comissões:** CM1
 7. **Acesso:** A1–A4, A6

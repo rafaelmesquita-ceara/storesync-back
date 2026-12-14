@@ -61,3 +61,30 @@ public interface IGlobalSearchService
     /// <param name="limit">Máximo por tipo (padrão 5, teto 20).</param>
     Task<GlobalSearchResult> SearchAsync(string? q, string? types, int limit = 5);
 }
+
+// ── Etapa 4: cadastros ───────────────────────────────────────────────
+
+/// <summary>Estoque do produto: ajuste rápido, histórico e vendas recentes.</summary>
+public interface IProductStockService
+{
+    Task<StockMovement> AdjustStockAsync(Guid productId, StockAdjustmentRequest request, Guid? userId);
+    Task<PaginatedResult<StockMovement>> GetStockMovementsAsync(Guid productId, int limit = 50, int offset = 0);
+    Task<ProductSalesSummary> GetSalesSummaryAsync(Guid productId, int dias = 30);
+}
+
+/// <summary>"Já existe?" dos formulários (conflito aponta o registro existente).</summary>
+public interface IDuplicateCheckService
+{
+    Task<DuplicateCheck> CheckProductReferenceAsync(string? reference, Guid? excludeId);
+    Task<DuplicateCheck> CheckCategoryNameAsync(string? name, Guid? excludeId);
+    Task<DuplicateCheck> CheckClientDocumentAsync(string? cpfCnpj, Guid? excludeId);
+    Task<DuplicateCheck> CheckClientEmailAsync(string? email, Guid? excludeId);
+    Task<DuplicateCheck> CheckEmployeeCpfAsync(string? cpf, Guid? excludeId);
+    Task<DuplicateCheck> CheckUserLoginAsync(string? login, Guid? excludeId);
+}
+
+public interface IClientSummaryService
+{
+    /// <summary>KeyNotFoundException se o cliente não existe.</summary>
+    Task<ClientSummary> GetClientSummaryAsync(Guid clientId);
+}

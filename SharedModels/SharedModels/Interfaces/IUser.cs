@@ -2,6 +2,7 @@ namespace SharedModels.Interfaces;
 
 public interface IUserRepository
 {
+    Task<DuplicateCheck> FindDuplicateLoginAsync(string login, Guid? excludeId);
     Task<PaginatedResult<User>> SearchUsersAsync(UserFilter filter, int limit, int offset);
     Task<PaginatedResult<User>> GetAllUsersAsync(int limit = 50, int offset = 0);
     Task<User?> GetUserByIdAsync(Guid userId);

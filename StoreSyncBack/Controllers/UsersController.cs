@@ -45,6 +45,14 @@ namespace StoreSyncBack.Controllers
             return Ok(usersResult);
         }
 
+        /// <summary>Login já em uso (sem diferenciar maiúsculas)?</summary>
+        [HttpGet("exists")]
+        public async Task<IActionResult> Exists([FromQuery] string? login, [FromQuery] Guid? excludeId,
+            [FromServices] IDuplicateCheckService checks)
+        {
+            return Ok(await checks.CheckUserLoginAsync(login, excludeId));
+        }
+
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
         {

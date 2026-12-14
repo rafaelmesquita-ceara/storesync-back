@@ -2,6 +2,7 @@ namespace SharedModels.Interfaces;
 
 public interface ICategoryRepository
 {
+    Task<DuplicateCheck> FindDuplicateNameAsync(string name, Guid? excludeId);
     Task<PaginatedResult<Category>> SearchCategoriesAsync(CategoryFilter filter, int limit, int offset);
     Task<PaginatedResult<Category>> GetAllCategoriesAsync(int limit = 50, int offset = 0);
     Task<Category?> GetCategoryByIdAsync(Guid categoryId);

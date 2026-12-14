@@ -164,5 +164,33 @@ namespace StoreSyncBack.Repositories
             var sql = "DELETE FROM client WHERE client_id = @Id;";
             return await _db.ExecuteAsync(sql, new { Id = clientId });
         }
+
+        public async Task<DuplicateCheck> FindDuplicateDocumentAsync(string digits, Guid? excludeId)
+        {
+            return await _db.QueryFirstOrDefaultAsync<DuplicateCheck>(@"
+                SELECT TRUE AS ""Exists"", client_id AS Id, name AS Name, reference AS Reference
+                FROM client
+                WHERE regexp_replace(COALESCE(cpf_cnpj, ''), '\D', '', 'g') = @Valor
+                  AND (@ExcludeId::uuid IS NULL OR client_id <> @ExcludeId::uuid)
+                LIMIT 1;", new { Valor = digits, ExcludeId = excludeId }) ?? DuplicateCheck.None;
+        }
+
+        public async Task<DuplicateCheck> FindDuplicateEmailAsync(string email, Guid? excludeId)
+        {
+            return await _db.QueryFirstOrDefaultAsync<DuplicateCheck>(@"
+                SELECT TRUE AS ""Exists"", client_id AS Id, name AS Name, reference AS Reference
+                FROM client
+                WHERE lower(trim(email)) = lower(trim(@Valor))
+                  AND (@ExcludeId::uuid IS NULL OR client_id <> @ExcludeId::uuid)
+                LIMIT 1;", new { Valor = email, ExcludeId = excludeId }) ?? DuplicateCheck.None;
+        }
+
+        public Task<ClientSummary> GetPurchaseSummaryAsync(Guid clientId) =>
+            _db.QuerySingleAsync<ClientSummary>($@"
+                SELECT COALESCE(SUM(total_amount), 0) AS TotalComprado,
+                       COUNT(*)::int AS Compras,
+                       MAX(sale_date) AS UltimaCompra
+                FROM sale
+                WHERE client_id = @Id AND status = {SaleStatus.Finalizada};", new { Id = clientId });
     }
 }

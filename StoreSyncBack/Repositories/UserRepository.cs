@@ -115,5 +115,15 @@ namespace StoreSyncBack.Repositories
             var affected = await _db.ExecuteAsync(sql, new { Id = userId });
             return affected;
         }
+
+        public async Task<DuplicateCheck> FindDuplicateLoginAsync(string login, Guid? excludeId)
+        {
+            return await _db.QueryFirstOrDefaultAsync<DuplicateCheck>(@"
+                SELECT TRUE AS ""Exists"", user_id AS Id, login AS Name
+                FROM ""user""
+                WHERE lower(login) = lower(@Valor)
+                  AND (@ExcludeId::uuid IS NULL OR user_id <> @ExcludeId::uuid)
+                LIMIT 1;", new { Valor = login, ExcludeId = excludeId }) ?? DuplicateCheck.None;
+        }
     }
 }

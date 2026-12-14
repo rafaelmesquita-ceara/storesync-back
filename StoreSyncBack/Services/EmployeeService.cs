@@ -1,5 +1,6 @@
 using SharedModels;
 using SharedModels.Interfaces;
+using StoreSyncBack.Errors;
 
 namespace StoreSyncBack.Services
 {
@@ -43,6 +44,8 @@ namespace StoreSyncBack.Services
             if (employee.CommissionRate < 0)
                 throw new ArgumentException("CommissionRate não pode ser negativo.", nameof(employee.CommissionRate));
 
+            await GarantirCpfUnicoAsync(employee, null);
+
             if (employee.EmployeeId == Guid.Empty)
                 employee.EmployeeId = Guid.NewGuid();
 
@@ -66,15 +69,52 @@ namespace StoreSyncBack.Services
             if (employee.CommissionRate < 0)
                 throw new ArgumentException("CommissionRate não pode ser negativo.", nameof(employee.CommissionRate));
 
+            await GarantirCpfUnicoAsync(employee, employee.EmployeeId);
+
             return await _repo.UpdateEmployeeAsync(employee);
         }
 
-        public Task<int> DeleteEmployeeAsync(Guid employeeId)
+        /// <summary>
+        /// Funcionário com vendas ou comissões não é excluído (histórico). Para tirar o acesso, o app
+        /// oferece cuidar do usuário vinculado (userId/userLogin nas extensões do erro).
+        /// </summary>
+        public async Task<int> DeleteEmployeeAsync(Guid employeeId)
         {
             if (employeeId == Guid.Empty)
                 throw new ArgumentException("EmployeeId inválido.", nameof(employeeId));
 
-            return _repo.DeleteEmployeeAsync(employeeId);
+            var dependencias = await _repo.GetDependenciesAsync(employeeId);
+            if (dependencias != null && (dependencias.SalesCount > 0 || dependencias.CommissionsCount > 0))
+            {
+                var nome = (await _repo.GetEmployeeByIdAsync(employeeId))?.Name ?? "este funcionário";
+                var acesso = dependencias.UserId.HasValue
+                    ? " Para tirar o acesso, desvincule ou exclua o usuário."
+                    : string.Empty;
+
+                var erro = dependencias.SalesCount > 0
+                    ? new BusinessException("employee_has_sales",
+                        $"Não dá para excluir {nome}: tem {dependencias.SalesCount} vendas registradas, e funcionários com vendas não podem ser excluídos.{acesso}")
+                    : new BusinessException("employee_has_commissions",
+                        $"Não dá para excluir {nome}: tem {dependencias.CommissionsCount} comissões registradas.{acesso}");
+
+                throw erro
+                    .With("salesCount", dependencias.SalesCount)
+                    .With("commissionsCount", dependencias.CommissionsCount)
+                    .With("userId", dependencias.UserId)
+                    .With("userLogin", dependencias.UserLogin);
+            }
+
+            return await _repo.DeleteEmployeeAsync(employeeId);
+        }
+
+        private async Task GarantirCpfUnicoAsync(Employee employee, Guid? employeeId)
+        {
+            var cpf = Duplicidade.Digitos(employee.Cpf);
+            if (cpf == null) return;
+
+            var existente = await _repo.FindDuplicateCpfAsync(cpf, employeeId);
+            if (existente is { Exists: true })
+                Duplicidade.Garantir(existente, "cpf", $"Este CPF já é de {existente.Name}.");
         }
     }
 }

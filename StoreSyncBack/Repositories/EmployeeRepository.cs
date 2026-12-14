@@ -109,5 +109,24 @@ namespace StoreSyncBack.Repositories
             var affected = await _db.ExecuteAsync(sql, new { Id = employeeId });
             return affected;
         }
+
+        public async Task<DuplicateCheck> FindDuplicateCpfAsync(string digits, Guid? excludeId)
+        {
+            return await _db.QueryFirstOrDefaultAsync<DuplicateCheck>(@"
+                SELECT TRUE AS ""Exists"", employee_id AS Id, name AS Name
+                FROM employee
+                WHERE regexp_replace(COALESCE(cpf, ''), '\D', '', 'g') = @Valor
+                  AND (@ExcludeId::uuid IS NULL OR employee_id <> @ExcludeId::uuid)
+                LIMIT 1;", new { Valor = digits, ExcludeId = excludeId }) ?? DuplicateCheck.None;
+        }
+
+        public Task<EmployeeDependencies> GetDependenciesAsync(Guid employeeId) =>
+            _db.QuerySingleAsync<EmployeeDependencies>(@"
+                SELECT
+                    (SELECT COUNT(*) FROM sale s WHERE s.employee_id = @Id)::int AS SalesCount,
+                    (SELECT COUNT(*) FROM commission c WHERE c.employee_id = @Id)::int AS CommissionsCount,
+                    (SELECT u.user_id FROM ""user"" u WHERE u.employee_id = @Id LIMIT 1) AS UserId,
+                    (SELECT u.login FROM ""user"" u WHERE u.employee_id = @Id LIMIT 1) AS UserLogin;",
+                new { Id = employeeId });
     }
 }

@@ -142,6 +142,9 @@ namespace StoreSyncBack.Services
             if (string.IsNullOrWhiteSpace(user.Login)) throw new ArgumentException("Login é obrigatório.", nameof(user.Login));
             if (string.IsNullOrWhiteSpace(user.Password)) throw new ArgumentException("Password é obrigatório.", nameof(user.Password));
 
+            user.Login = user.Login.Trim();
+            await GarantirLoginUnicoAsync(user.Login, null);
+
             // Hashear a senha antes de salvar
             user.Password = BCrypt.Net.BCrypt.HashPassword(user.Password);
 
@@ -156,6 +159,12 @@ namespace StoreSyncBack.Services
             var existing = await _repo.GetUserByIdAsync(user.UserId);
             if (existing == null) throw new ArgumentException("Usuário não encontrado.");
 
+            if (!string.IsNullOrWhiteSpace(user.Login))
+            {
+                user.Login = user.Login.Trim();
+                await GarantirLoginUnicoAsync(user.Login, user.UserId);
+            }
+
             if (string.IsNullOrWhiteSpace(user.Password))
                 user.Password = existing.Password;
             else
@@ -165,6 +174,13 @@ namespace StoreSyncBack.Services
                 user.EmployeeId = existing.EmployeeId;
 
             return await _repo.UpdateUserAsync(user);
+        }
+
+        private async Task GarantirLoginUnicoAsync(string login, Guid? userId)
+        {
+            var existente = await _repo.FindDuplicateLoginAsync(login.ToLowerInvariant(), userId);
+            if (existente is { Exists: true })
+                Duplicidade.Garantir(existente, "login", $"O login \u201c{existente.Name}\u201d já está em uso.");
         }
 
         public Task<int> DeleteUserAsync(Guid userId)

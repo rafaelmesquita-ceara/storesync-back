@@ -162,6 +162,9 @@ services.AddScoped<ICommissionQueryService>(sp => (StoreSyncBack.Services.Commis
 services.AddScoped<ICaixaQueryService>(sp => (StoreSyncBack.Services.CaixaService)sp.GetRequiredService<ICaixaService>());
 services.AddScoped<IUserQueryService>(sp => sp.GetRequiredService<StoreSyncBack.Services.UserService>());
 services.AddScoped<IGlobalSearchService, StoreSyncBack.Services.GlobalSearchService>();
+services.AddScoped<IProductStockService>(sp => (StoreSyncBack.Services.ProductService)sp.GetRequiredService<IProductService>());
+services.AddScoped<IClientSummaryService>(sp => (StoreSyncBack.Services.ClientService)sp.GetRequiredService<IClientService>());
+services.AddScoped<IDuplicateCheckService, StoreSyncBack.Services.DuplicateCheckService>();
 
 // Migration Service
 services.AddScoped<IMigrationService, MigrationService>();

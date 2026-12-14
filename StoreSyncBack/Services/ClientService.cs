@@ -3,7 +3,7 @@ using SharedModels.Interfaces;
 
 namespace StoreSyncBack.Services
 {
-    public class ClientService : IClientService, IClientQueryService
+    public class ClientService : IClientService, IClientQueryService, IClientSummaryService
     {
         private readonly IClientRepository _repo;
 
@@ -38,6 +38,8 @@ namespace StoreSyncBack.Services
             if (string.IsNullOrWhiteSpace(client.Name))
                 throw new ArgumentException("Nome é obrigatório.", nameof(client.Name));
 
+            await GarantirUnicosAsync(client, null);
+
             if (client.ClientId == Guid.Empty)
                 client.ClientId = Guid.NewGuid();
 
@@ -58,7 +60,46 @@ namespace StoreSyncBack.Services
             if (string.IsNullOrWhiteSpace(client.Name))
                 throw new ArgumentException("Nome é obrigatório.", nameof(client.Name));
 
+            await GarantirUnicosAsync(client, client.ClientId);
+
             return await _repo.UpdateClientAsync(client);
+        }
+
+        public async Task<ClientSummary> GetClientSummaryAsync(Guid clientId)
+        {
+            _ = await _repo.GetClientByIdAsync(clientId)
+                ?? throw new KeyNotFoundException("Cliente não encontrado.");
+
+            var resumo = await _repo.GetPurchaseSummaryAsync(clientId);
+            resumo.TicketMedio = resumo.Compras == 0 ? 0m : Math.Round(resumo.TotalComprado / resumo.Compras, 2);
+            resumo.AReceber = null; // K6: financeiro ainda não tem vínculo com cliente
+            return resumo;
+        }
+
+        /// <summary>CPF/CNPJ (só dígitos) e e-mail (sem diferenciar maiúsculas) não podem repetir.</summary>
+        private async Task GarantirUnicosAsync(Client client, Guid? clientId)
+        {
+            client.CpfCnpj = Duplicidade.Texto(client.CpfCnpj);
+            client.Email = Duplicidade.Texto(client.Email);
+
+            var documento = Duplicidade.Digitos(client.CpfCnpj);
+            if (documento != null)
+            {
+                var existente = await _repo.FindDuplicateDocumentAsync(documento, clientId);
+                if (existente is { Exists: true })
+                {
+                    var tipo = documento.Length == 14 ? "CNPJ" : documento.Length == 11 ? "CPF" : "documento";
+                    Duplicidade.Garantir(existente, "cpfCnpj", $"Este {tipo} já é de {Duplicidade.Descrever(existente)}.");
+                }
+            }
+
+            var email = Duplicidade.Minusculo(client.Email);
+            if (email != null)
+            {
+                var existente = await _repo.FindDuplicateEmailAsync(email, clientId);
+                if (existente is { Exists: true })
+                    Duplicidade.Garantir(existente, "email", $"Este e-mail já é de {Duplicidade.Descrever(existente)}.");
+            }
         }
 
         public Task<int> DeleteClientAsync(Guid clientId)

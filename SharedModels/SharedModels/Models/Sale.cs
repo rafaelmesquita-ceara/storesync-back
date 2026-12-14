@@ -28,6 +28,10 @@ public class Sale
 
     public decimal TotalCostSnapshot { get; set; }
 
+    // Preenchidos nas listas: quantidade de itens e formas usadas (ex.: "Pix + Dinheiro").
+    public int? ItemsCount { get; set; }
+    public string? PaymentMethodsLabel { get; set; }
+
     public decimal TotalCost => Items?.Sum(i => i.TotalCost) ?? 0m;
     public decimal GrossProfit => TotalAmount - TotalCost;
     public decimal MarginPercent => TotalAmount == 0 ? 0m : GrossProfit / TotalAmount * 100;

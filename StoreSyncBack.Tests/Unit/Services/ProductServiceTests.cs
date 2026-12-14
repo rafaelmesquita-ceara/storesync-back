@@ -75,6 +75,7 @@ namespace StoreSyncBack.Tests.Unit.Services
         public async Task UpdateProductAsync_CostPriceValido_AtualizaComSucesso()
         {
             var product = TestData.CreateProduct(price: 100m, stock: 5, costPrice: 45m);
+            _repoMock.Setup(r => r.GetProductByIdAsync(product.ProductId)).ReturnsAsync(product);
             _repoMock.Setup(r => r.UpdateProductAsync(It.IsAny<Product>())).ReturnsAsync(1);
 
             var result = await _service.UpdateProductAsync(product);

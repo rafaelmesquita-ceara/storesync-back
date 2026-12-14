@@ -26,6 +26,14 @@ namespace StoreSyncBack.Controllers
             return Ok(await queries.SearchCategoriesAsync(filter, limit, offset));
         }
 
+        /// <summary>Nome já usado (sem diferenciar maiúsculas)?</summary>
+        [HttpGet("exists")]
+        public async Task<IActionResult> Exists([FromQuery] string? name, [FromQuery] Guid? excludeId,
+            [FromServices] IDuplicateCheckService checks)
+        {
+            return Ok(await checks.CheckCategoryNameAsync(name, excludeId));
+        }
+
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
         {

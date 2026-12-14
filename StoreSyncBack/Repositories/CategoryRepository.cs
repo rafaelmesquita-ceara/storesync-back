@@ -87,5 +87,15 @@ namespace StoreSyncBack.Repositories
             var sql = "SELECT COUNT(*) FROM product WHERE category_id = @Id;";
             return await _db.ExecuteScalarAsync<int>(sql, new { Id = categoryId });
         }
+
+        public async Task<DuplicateCheck> FindDuplicateNameAsync(string name, Guid? excludeId)
+        {
+            return await _db.QueryFirstOrDefaultAsync<DuplicateCheck>(@"
+                SELECT TRUE AS ""Exists"", category_id AS Id, name AS Name
+                FROM category
+                WHERE lower(trim(name)) = lower(trim(@Valor))
+                  AND (@ExcludeId::uuid IS NULL OR category_id <> @ExcludeId::uuid)
+                LIMIT 1;", new { Valor = name, ExcludeId = excludeId }) ?? DuplicateCheck.None;
+        }
     }
 }

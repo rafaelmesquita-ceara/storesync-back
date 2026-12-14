@@ -39,6 +39,9 @@ namespace StoreSyncBack.Services
             if (string.IsNullOrWhiteSpace(category.Name))
                 throw new ArgumentException("Name é obrigatório", nameof(category.Name));
 
+            category.Name = category.Name.Trim();
+            await GarantirNomeUnicoAsync(category.Name, null);
+
             // Força CreatedAt
             if (category.CreatedAt == default)
                 category.CreatedAt = BrazilDateTime.Now;
@@ -64,6 +67,9 @@ namespace StoreSyncBack.Services
             if (string.IsNullOrWhiteSpace(category.Name))
                 throw new ArgumentException("Name é obrigatório", nameof(category.Name));
 
+            category.Name = category.Name.Trim();
+            await GarantirNomeUnicoAsync(category.Name, category.CategoryId);
+
             try
             {
                 return await _repo.UpdateCategoryAsync(category);
@@ -72,6 +78,13 @@ namespace StoreSyncBack.Services
             {
                 throw new InvalidOperationException($"Já existe uma categoria com o nome '{category.Name}'.");
             }
+        }
+
+        private async Task GarantirNomeUnicoAsync(string nome, Guid? categoryId)
+        {
+            var existente = await _repo.FindDuplicateNameAsync(nome.ToLowerInvariant(), categoryId);
+            if (existente is { Exists: true })
+                Duplicidade.Garantir(existente, "name", $"Já existe a categoria \u201c{existente.Name}\u201d. Os nomes são únicos.");
         }
 
         public async Task<int> DeleteCategoryAsync(Guid categoryId)

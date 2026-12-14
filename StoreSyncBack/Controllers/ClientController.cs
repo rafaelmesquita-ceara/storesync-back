@@ -25,6 +25,23 @@ namespace StoreSyncBack.Controllers
             return Ok(await queries.SearchClientsAsync(filter, limit, offset));
         }
 
+        /// <summary>CPF/CNPJ (com ou sem máscara) ou e-mail já é de outro cliente? Informe um dos dois.</summary>
+        [HttpGet("exists")]
+        public async Task<IActionResult> Exists([FromQuery] string? cpfCnpj, [FromQuery] string? email, [FromQuery] Guid? excludeId,
+            [FromServices] IDuplicateCheckService checks)
+        {
+            return Ok(string.IsNullOrWhiteSpace(cpfCnpj)
+                ? await checks.CheckClientEmailAsync(email, excludeId)
+                : await checks.CheckClientDocumentAsync(cpfCnpj, excludeId));
+        }
+
+        /// <summary>Total comprado, nº de compras, ticket médio e última compra (vendas finalizadas).</summary>
+        [HttpGet("{id:guid}/summary")]
+        public async Task<IActionResult> GetSummary(Guid id, [FromServices] IClientSummaryService summaries)
+        {
+            return Ok(await summaries.GetClientSummaryAsync(id));
+        }
+
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
         {

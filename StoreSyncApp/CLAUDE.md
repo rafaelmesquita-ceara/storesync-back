@@ -1,0 +1,57 @@
+# StoreSync App (Flutter)
+
+App mobile do StoreSync (Android primeiro); a mesma base vira Flutter Web e substitui o desktop.
+Faz **tudo** o que o desktop faz. Interface em pt-BR, moeda R$.
+
+## Comandos
+
+```bash
+flutter pub get
+flutter test                       # unit + widget tests
+flutter analyze                    # deve ficar sem avisos
+flutter run -d windows             # desenvolvimento do dia a dia (janela 420×880)
+flutter run -d <emulador|celular>  # validação no Android ao fim de cada fase
+```
+
+API local: `docker compose up -d` na raiz do repositório. Endereço padrão:
+`http://localhost:5269` (Windows/web) e `http://10.0.2.2:5269` (emulador Android).
+Muda em Configurações (fica salvo no aparelho).
+
+Windows exige Modo de Desenvolvedor ligado e o componente "ATL do C++" nas Ferramentas de
+Build do Visual Studio (plugin `flutter_secure_storage`). A câmera (`mobile_scanner`) não
+existe no Windows: o botão de leitura some.
+
+## Design (fonte da verdade)
+
+- `../design/storesync-handoff/docs/HANDOFF.md` — regras, navegação, componentes. Vale mais que o resto.
+- Telas: `../design/storesync-handoff/docs/telas/<módulo>/*.dc.html` (especificação visual) e
+  PNGs em `../design/StoreSync Mobile — Design system-png/`.
+- Tema em `lib/theme/` (copiado do handoff): `context.ss`, `SsSpacing`, `SsRadii`, `SsMotion`,
+  `SsTypography`. **Nunca** cor, raio ou espaçamento literal fora dele.
+- Sem sombra de elevação nem cara de Material; dourado só como acento; uma ação principal por
+  tela; toda tela com dados tem skeleton, vazio e erro; confirmação só no que é destrutivo.
+
+## Arquitetura
+
+- `lib/core/api` — `ApiClient` (Dio): `Accept: application/problem+json`, Bearer, refresh único
+  em fila num 401, toda falha vira `ApiError { status, code, message, field, extras }`.
+  `Paginated<T>` = `{ items, totalCount, limit, offset }`.
+- `lib/core/auth` — tokens no armazenamento seguro; sessão e permissões vêm de `/api/users/me`.
+- `lib/core/format` — `Fmt` (moeda `R$ 1.234,56` / `−R$`, datas, CPF/CNPJ, telefone, CEP).
+- `lib/core/prefs` — tema e endereço da API.
+- `lib/core/providers.dart` — providers Riverpod globais (`prefsProvider` é sobrescrito no `main`).
+- `lib/ui` — componentes `Ss*` do HANDOFF §4.
+- `lib/features/<modulo>/{data,state,ui}` — chamadas, estado (Notifiers) e telas.
+
+Estado com Riverpod 3 (sem codegen); rotas com `go_router`; modelos com `fromJson` escritos à mão.
+
+## Regras
+
+- TDD: teste antes da implementação (`test/` espelha `lib/`); nomes descritivos em português.
+- Erro de campo: `ApiError.field` (camelCase) aparece no próprio campo do formulário.
+- Erro de negócio (`duplicate`, `in_use`, `client_blocked`, …): diálogo de bloqueio ou link para
+  o registro (`extras['conflictId']`). Códigos documentados em `../Planejamentos/Documentacao/`.
+- Permissões: módulo com Nada some; ação sem Tudo aparece com cadeado e motivo.
+- Plano das fases: F0 base → F1 componentes/shell/rotas → F2 login/início/menu/busca/config →
+  F3 caixa → F4 PDV/vendas → F5 cadastros → F6 financeiro → F7 comissões → F8 acesso →
+  F9 dashboards → F10 web.

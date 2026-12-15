@@ -6,6 +6,7 @@
 
 - Backend: `StoreSyncBack/` — ASP.NET Core 9 + PostgreSQL + Dapper (Controllers → Services → Repositories)
 - Frontend: `StoreSyncFront/` — Avalonia UI 11 + MVVM
+- App: `StoreSyncApp/` — Flutter (Android + Web; Windows para desenvolver), Riverpod + go_router (ver `StoreSyncApp/CLAUDE.md`)
 - Modelos/interfaces/validators: `SharedModels/`
 - Migrations SQL: `StoreSyncBack/Migrations/`
 

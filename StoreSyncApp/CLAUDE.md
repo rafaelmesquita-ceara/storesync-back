@@ -10,6 +10,7 @@ flutter pub get
 flutter test                       # unit + widget tests
 flutter analyze                    # deve ficar sem avisos
 flutter run -d windows             # desenvolvimento do dia a dia (janela 420×880)
+flutter run -d windows --dart-define=SS_ROTA=/dev/componentes   # abre direto numa rota (catálogo só em debug)
 flutter run -d <emulador|celular>  # validação no Android ao fim de cada fase
 ```
 
@@ -40,7 +41,10 @@ existe no Windows: o botão de leitura some.
 - `lib/core/format` — `Fmt` (moeda `R$ 1.234,56` / `−R$`, datas, CPF/CNPJ, telefone, CEP).
 - `lib/core/prefs` — tema e endereço da API.
 - `lib/core/providers.dart` — providers Riverpod globais (`prefsProvider` é sobrescrito no `main`).
-- `lib/ui` — componentes `Ss*` do HANDOFF §4.
+- `lib/ui` — componentes `Ss*` do HANDOFF §4; listas paginadas com `PagedController` + `SsPagedList`.
+- `lib/app` — `router.dart` (todas as rotas do HANDOFF §5; abas num `StatefulShellRoute`,
+  detalhes/formulários/PDV no navegador raiz, por cima da barra), `shell.dart` (barra inferior),
+  `em_breve.dart` (provisória das rotas ainda não feitas), `catalogo.dart` (`/dev/componentes`).
 - `lib/features/<modulo>/{data,state,ui}` — chamadas, estado (Notifiers) e telas.
 
 Estado com Riverpod 3 (sem codegen); rotas com `go_router`; modelos com `fromJson` escritos à mão.

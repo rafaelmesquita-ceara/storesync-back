@@ -18,8 +18,11 @@ class SsAvatar extends StatelessWidget {
 
   /// "Ana Souza" → "AS"; "root" → "RO".
   static String iniciais(String nome) {
-    final partes = nome.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (partes.isEmpty) return '?';
+    final todas = nome.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (todas.isEmpty) return '?';
+    // Ignora palavras que não começam com letra ("Ana Souza 912435" → AS).
+    final comLetra = todas.where((p) => RegExp(r'^\p{L}', unicode: true).hasMatch(p)).toList();
+    final partes = comLetra.isEmpty ? todas : comLetra;
     if (partes.length == 1) {
       final p = partes.first;
       return (p.length >= 2 ? p.substring(0, 2) : p).toUpperCase();
@@ -49,10 +52,12 @@ class SsListItem extends StatelessWidget {
     super.key,
     this.leading,
     required this.title,
+    this.titleWidget,
     this.subtitle,
     this.subtitleColor,
     this.value,
     this.valueColor,
+    this.riscado = false,
     this.status,
     this.trailing,
     this.onTap,
@@ -64,12 +69,18 @@ class SsListItem extends StatelessWidget {
 
   final Widget? leading;
   final String title;
+
+  /// Substitui o texto do título (ex.: trecho buscado em destaque).
+  final Widget? titleWidget;
   final String? subtitle;
   final Color? subtitleColor;
 
   /// Valor à direita (R$), com números tabulares.
   final String? value;
   final Color? valueColor;
+
+  /// Valor riscado (venda cancelada).
+  final bool riscado;
 
   /// Status embaixo do valor (ex.: [SsBadgeText]).
   final Widget? status;
@@ -98,7 +109,12 @@ class SsListItem extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   if (value != null)
-                    Text(value!, style: t.titleSmall?.copyWith(color: valueColor ?? c.textPrimary)),
+                    Text(value!,
+                        style: t.titleSmall?.copyWith(
+                          color: riscado ? c.textMuted : (valueColor ?? c.textPrimary),
+                          decoration: riscado ? TextDecoration.lineThrough : null,
+                          decorationColor: c.textMuted,
+                        )),
                   if (status != null) ...[const SizedBox(height: 4), status!],
                 ],
               ));
@@ -127,7 +143,12 @@ class SsListItem extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(title, style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      DefaultTextStyle.merge(
+                        style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        child: titleWidget ?? Text(title),
+                      ),
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
                         Text(
@@ -155,9 +176,9 @@ class SsListItem extends StatelessWidget {
 
 /// Linha de navegação (Menu, Configurações): ícone + texto + info + chevron, 52 px.
 class SsNavRow extends StatelessWidget {
-  const SsNavRow({super.key, required this.icon, required this.label, this.info, this.infoColor, this.onTap, this.divider = true, this.locked = false});
+  const SsNavRow({super.key, this.icon, required this.label, this.info, this.infoColor, this.onTap, this.divider = true, this.locked = false});
 
-  final SsIconData icon;
+  final SsIconData? icon;
   final String label;
   final String? info;
   final Color? infoColor;
@@ -175,17 +196,22 @@ class SsNavRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: 52,
+        // Margem dentro do cartão; o divisor fica recuado dos dois lados.
+        margin: const EdgeInsets.symmetric(horizontal: SsSpacing.md),
         decoration: BoxDecoration(border: divider ? Border(bottom: BorderSide(color: c.surfaceRaised)) : null),
         child: Row(
           children: [
-            SsIcon(icon, size: 20, color: c.textSecondary),
-            const SizedBox(width: SsSpacing.sm),
+            if (icon != null) ...[
+              SsIcon(icon!, size: 20, color: c.textSecondary),
+              const SizedBox(width: SsSpacing.sm),
+            ],
             Expanded(child: Text(label, style: t.bodyLarge)),
             if (info != null) ...[
               Text(info!, style: t.labelMedium?.copyWith(color: infoColor ?? c.textMuted)),
-              const SizedBox(width: SsSpacing.xs),
+              if (onTap != null || locked) const SizedBox(width: SsSpacing.xs),
             ],
-            SsIcon(locked ? SsIcons.cadeado : SsIcons.avancar, size: 16, color: c.textMuted, strokeWidth: 1.6),
+            if (onTap != null || locked)
+              SsIcon(locked ? SsIcons.cadeado : SsIcons.avancar, size: 16, color: c.textMuted, strokeWidth: 1.6),
           ],
         ),
       ),

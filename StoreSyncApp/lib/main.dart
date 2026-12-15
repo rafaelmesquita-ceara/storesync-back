@@ -21,6 +21,7 @@ Future<void> main() async {
   final prefs = AppPrefs(await SharedPreferences.getInstance());
 
   runApp(ProviderScope(
+    retry: semRetentativa,
     overrides: [prefsProvider.overrideWithValue(prefs)],
     child: const StoreSyncApp(),
   ));

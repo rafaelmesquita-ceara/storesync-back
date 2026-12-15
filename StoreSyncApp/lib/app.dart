@@ -3,15 +3,27 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'app/guards.dart';
 import 'app/router.dart';
+import 'core/auth/session.dart';
 import 'core/providers.dart';
 import 'theme/ss_theme.dart';
 
-/// Rotas do app. O perfil (vendedor) e o redirecionamento de login entram na F2.
+/// Rotas do app: o redirecionamento segue a sessão (login, abertura, módulos sem acesso).
 final routerProvider = Provider<GoRouter>((ref) {
-  // SS_ROTA abre direto numa tela no desenvolvimento: --dart-define=SS_ROTA=/dev/componentes
-  final router = criarRouter(initialLocation: const String.fromEnvironment('SS_ROTA', defaultValue: '/'), vendedor: () => false);
-  ref.onDispose(router.dispose);
+  final mudou = ValueNotifier<int>(0);
+  ref.listen(sessaoProvider, (_, _) => mudou.value++);
+  final router = criarRouter(
+    // SS_ROTA abre direto numa tela no desenvolvimento: --dart-define=SS_ROTA=/dev/componentes
+    initialLocation: const String.fromEnvironment('SS_ROTA', defaultValue: '/'),
+    vendedor: () => ref.read(usuarioProvider)?.vendedor ?? false,
+    redirect: (_, state) => redirecionar(ref.read(sessaoProvider), state.uri),
+    refreshListenable: mudou,
+  );
+  ref.onDispose(() {
+    router.dispose();
+    mudou.dispose();
+  });
   return router;
 });
 

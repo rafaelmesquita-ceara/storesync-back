@@ -1,17 +1,26 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:storesync_app/app/router.dart';
 import 'package:storesync_app/app/shell.dart';
+import 'package:storesync_app/core/providers.dart';
 import 'package:storesync_app/theme/ss_theme.dart';
+
+import '../fakes.dart';
 
 Future<GoRouter> abrir(WidgetTester t, {String inicio = '/', bool vendedor = false}) async {
   final router = criarRouter(initialLocation: inicio, vendedor: () => vendedor);
   t.view.physicalSize = const Size(420, 880) * t.view.devicePixelRatio;
   addTearDown(t.view.resetPhysicalSize);
-  await t.pumpWidget(MaterialApp.router(theme: SsTheme.dark(), routerConfig: router));
+  // Sem sessão: as telas reais (Início) ficam vazias; aqui só importa a navegação.
+  await t.pumpWidget(ProviderScope(
+    retry: semRetentativa,
+    overrides: await overridesDeTeste(api: FakeApi()),
+    child: MaterialApp.router(theme: SsTheme.dark(), routerConfig: router),
+  ));
   await t.pumpAndSettle();
   return router;
 }

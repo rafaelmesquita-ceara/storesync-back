@@ -2,6 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/auth/abrindo_page.dart';
+import '../features/auth/login_page.dart';
+import '../features/busca/busca_page.dart';
+import '../features/config/config_page.dart';
+import '../features/config/senha_page.dart';
+import '../features/inicio/ui/inicio_page.dart';
+import '../features/menu/menu_page.dart';
 import 'catalogo.dart';
 import 'em_breve.dart';
 import 'shell.dart';
@@ -42,12 +49,13 @@ GoRouter criarRouter({
     refreshListenable: refreshListenable,
     errorBuilder: (_, _) => const NaoEncontrada(),
     routes: [
-      tela('/login', 'Entrar', fase: 'F2'),
+      GoRoute(path: '/login', parentNavigatorKey: raiz, builder: (_, _) => const LoginPage()),
+      GoRoute(path: '/abrindo', parentNavigatorKey: raiz, builder: (_, _) => const AbrindoPage()),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => SsShell(navigationShell: shell, vendedor: vendedor()),
         // Mesma ordem de SsAba.
         branches: [
-          aba('/', 'Início', fase: 'F2'),
+          StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => const InicioPage())]),
           aba(
             '/vendas',
             'Vendas',
@@ -86,10 +94,10 @@ GoRouter criarRouter({
               ),
             ],
           ),
-          aba('/menu', 'Menu', fase: 'F2'),
+          StatefulShellBranch(routes: [GoRoute(path: '/menu', builder: (_, _) => const MenuPage())]),
         ],
       ),
-      tela('/busca', 'Buscar', fase: 'F2'),
+      GoRoute(path: '/busca', parentNavigatorKey: raiz, builder: (_, _) => const BuscaPage()),
       tela(
         '/caixa',
         'Caixa',
@@ -144,11 +152,11 @@ GoRouter criarRouter({
       ),
       tela('/perfis', 'Perfis', fase: 'F8'),
       tela('/dashboards', 'Dashboards', fase: 'F9'),
-      tela(
-        '/config',
-        'Configurações',
-        fase: 'F2',
-        routes: [tela('senha', 'Alterar senha', fase: 'F2')],
+      GoRoute(
+        path: '/config',
+        parentNavigatorKey: raiz,
+        builder: (_, _) => const ConfigPage(),
+        routes: [GoRoute(path: 'senha', parentNavigatorKey: raiz, builder: (_, _) => const SenhaPage())],
       ),
       if (kDebugMode) GoRoute(path: '/dev/componentes', parentNavigatorKey: raiz, builder: (_, _) => const CatalogoComponentes()),
     ],

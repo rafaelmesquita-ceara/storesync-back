@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,12 +20,18 @@ class SessionExpired extends Notifier<int> {
   void avisar() => state++;
 }
 
+/// Transporte HTTP; os testes trocam por uma API falsa.
+final httpAdapterProvider = Provider<HttpClientAdapter?>((ref) => null);
+
 final apiClientProvider = Provider<ApiClient>((ref) {
-  return ApiClient(
+  final api = ApiClient(
     baseUrl: ref.watch(apiUrlProvider),
     tokens: ref.watch(tokenStoreProvider),
     onSessionExpired: () => ref.read(sessionExpiredProvider.notifier).avisar(),
   );
+  final adapter = ref.watch(httpAdapterProvider);
+  if (adapter != null) api.dio.httpClientAdapter = adapter;
+  return api;
 });
 
 final apiUrlProvider = NotifierProvider<ApiUrl, String>(ApiUrl.new);
@@ -51,3 +58,7 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
     state = mode;
   }
 }
+
+/// Sem retentativa automática de provider com erro (padrão do Riverpod 3): o app mostra
+/// "Tentar novamente" e não repete sozinho uma chamada que falhou (403, 404, validação).
+Duration? semRetentativa(int tentativa, Object erro) => null;

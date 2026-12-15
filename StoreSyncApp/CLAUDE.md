@@ -37,7 +37,9 @@ existe no Windows: o botão de leitura some.
 - `lib/core/api` — `ApiClient` (Dio): `Accept: application/problem+json`, Bearer, refresh único
   em fila num 401, toda falha vira `ApiError { status, code, message, field, extras }`.
   `Paginated<T>` = `{ items, totalCount, limit, offset }`.
-- `lib/core/auth` — tokens no armazenamento seguro; sessão e permissões vêm de `/api/users/me`.
+- `lib/core/auth` — tokens no armazenamento seguro; `sessaoProvider` (abrindo / sem sessão / offline / ativa)
+  e `usuarioProvider`; permissões (`Modulo`, `Nivel`) vêm de `/api/users/me`. `app/guards.dart` redireciona
+  (login, abertura, módulo com Nada → Início).
 - `lib/core/format` — `Fmt` (moeda `R$ 1.234,56` / `−R$`, datas, CPF/CNPJ, telefone, CEP).
 - `lib/core/prefs` — tema e endereço da API.
 - `lib/core/providers.dart` — providers Riverpod globais (`prefsProvider` é sobrescrito no `main`).
@@ -47,7 +49,13 @@ existe no Windows: o botão de leitura some.
   `em_breve.dart` (provisória das rotas ainda não feitas), `catalogo.dart` (`/dev/componentes`).
 - `lib/features/<modulo>/{data,state,ui}` — chamadas, estado (Notifiers) e telas.
 
-Estado com Riverpod 3 (sem codegen); rotas com `go_router`; modelos com `fromJson` escritos à mão.
+Estado com Riverpod 3 (sem codegen); rotas com `go_router`; modelos com `fromJson` escritos à mão
+(`core/json.dart` lê números e datas com tolerância). A retentativa automática do Riverpod fica
+desligada (`semRetentativa` no `ProviderScope`): erro aparece com "Tentar novamente".
+
+Testes de tela: `test/fakes.dart` (`FakeApi` por rota, `pumpApp` sobe o app inteiro com tokens e
+preferências em memória) e `test/fixtures.dart` (JSON real da API). Depois de `enterText` num campo
+que habilita botão, dê `pump()` antes de tocar.
 
 ## Regras
 

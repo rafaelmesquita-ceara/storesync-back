@@ -181,6 +181,10 @@ void main() {
       expect(SsAvatar.iniciais('marcos de andrade lima'), 'ML');
       expect(SsAvatar.iniciais('root'), 'RO');
       expect(SsAvatar.iniciais(''), '?');
+      // Palavras sem letra (códigos) não entram.
+      expect(SsAvatar.iniciais('Ana Souza 912435'), 'AS');
+      expect(SsAvatar.iniciais('José Ação 064025'), 'JA');
+      expect(SsAvatar.iniciais('123'), '12');
     });
 
     testWidgets('SsKpiCard com variação', (t) async {

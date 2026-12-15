@@ -13,6 +13,8 @@ class AppPrefs {
 
   static const _kTheme = 'ss_theme';
   static const _kApi = 'ss_api_url';
+  static const _kLembrar = 'ss_lembrar';
+  static const _kUltimoLogin = 'ss_ultimo_login';
 
   static String get apiPadrao => apiPadraoPara(defaultTargetPlatform, web: kIsWeb);
 
@@ -38,6 +40,14 @@ class AppPrefs {
       await _p.setString(_kApi, n);
     }
   }
+
+  /// "Lembrar acesso" no login: sem ele, a sessão não sobrevive a fechar o app.
+  bool get lembrarAcesso => _p.getBool(_kLembrar) ?? true;
+  Future<void> setLembrarAcesso(bool v) => _p.setBool(_kLembrar, v);
+
+  /// Último login usado (preenche o campo Usuário).
+  String? get ultimoLogin => _p.getString(_kUltimoLogin);
+  Future<void> setUltimoLogin(String login) => _p.setString(_kUltimoLogin, login);
 
   static String? normalizarUrl(String url) {
     var u = url.trim();

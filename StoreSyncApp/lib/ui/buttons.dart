@@ -63,7 +63,8 @@ class SsButton extends StatelessWidget {
           SsIcon(icon!, size: 20, color: fg, strokeWidth: 1.6),
           const SizedBox(width: SsSpacing.xs),
         ],
-        Flexible(child: Text(label, style: style, overflow: TextOverflow.ellipsis)),
+        // Rótulo inteiro: encolhe um pouco em vez de cortar com reticências.
+        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: style, maxLines: 1))),
         if (shortcut != null) ...[
           const SizedBox(width: SsSpacing.xs),
           SsKbd(shortcut!, onAccent: _kind == _Kind.primary),

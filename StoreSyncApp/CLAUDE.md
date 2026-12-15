@@ -55,7 +55,14 @@ desligada (`semRetentativa` no `ProviderScope`): erro aparece com "Tentar novame
 
 Testes de tela: `test/fakes.dart` (`FakeApi` por rota, `pumpApp` sobe o app inteiro com tokens e
 preferências em memória) e `test/fixtures.dart` (JSON real da API). Depois de `enterText` num campo
-que habilita botão, dê `pump()` antes de tocar.
+que habilita botão, dê `pump()` antes de tocar. `pumpApp(overrides: …)` aceita overrides extras:
+`relogioProvider` fixa a data ("hoje", "aberto há…") e `compartilharProvider` (`core/share.dart`,
+folha de compartilhamento do sistema para PDF/CSV) guarda o arquivo em vez de abrir o sistema.
+
+Caixa (`features/caixa`): `caixaAbertoProvider` (resumo, pede só Vendas; Menu/Início/PDV) e
+`caixaAtualProvider` (detalhe com vendas e movimentações). Depois de abrir, fechar ou movimentar,
+chame `caixaMudou(ref)`. Com o caixa aberto os totais da tabela ficam zerados: sangrias e
+suprimentos saem das movimentações.
 
 ## Regras
 

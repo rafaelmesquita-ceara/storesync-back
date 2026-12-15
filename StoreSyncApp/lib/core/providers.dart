@@ -62,3 +62,6 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
 /// Sem retentativa automática de provider com erro (padrão do Riverpod 3): o app mostra
 /// "Tentar novamente" e não repete sozinho uma chamada que falhou (403, 404, validação).
 Duration? semRetentativa(int tentativa, Object erro) => null;
+
+/// Relógio do app ("hoje", "aberto há 2 h"). Os testes fixam a data.
+final relogioProvider = Provider<DateTime Function()>((ref) => DateTime.now);

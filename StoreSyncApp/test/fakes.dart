@@ -89,11 +89,15 @@ Future<ProviderContainer> pumpApp(
   TokenStore? tokens,
   Map<String, Object> prefs = const {},
   Size size = const Size(420, 880),
+  List<Override> overrides = const [],
 }) async {
   await initializeDateFormatting('pt_BR');
   t.view.physicalSize = size * t.view.devicePixelRatio;
   addTearDown(t.view.resetPhysicalSize);
-  final container = ProviderContainer(retry: semRetentativa, overrides: await overridesDeTeste(api: api, tokens: tokens, prefs: prefs));
+  final container = ProviderContainer(
+    retry: semRetentativa,
+    overrides: [...await overridesDeTeste(api: api, tokens: tokens, prefs: prefs), ...overrides],
+  );
   addTearDown(container.dispose);
   await t.pumpWidget(UncontrolledProviderScope(container: container, child: const StoreSyncApp()));
   await t.pumpAndSettle();

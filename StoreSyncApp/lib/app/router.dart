@@ -5,6 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../features/auth/abrindo_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/busca/busca_page.dart';
+import '../features/caixa/ui/abrir_caixa_page.dart';
+import '../features/caixa/ui/caixa_atual_page.dart';
+import '../features/caixa/ui/caixa_detalhe_page.dart';
+import '../features/caixa/ui/caixas_page.dart';
+import '../features/caixa/ui/fechar_caixa_page.dart';
 import '../features/config/config_page.dart';
 import '../features/config/senha_page.dart';
 import '../features/inicio/ui/inicio_page.dart';
@@ -98,19 +103,19 @@ GoRouter criarRouter({
         ],
       ),
       GoRoute(path: '/busca', parentNavigatorKey: raiz, builder: (_, _) => const BuscaPage()),
-      tela(
-        '/caixa',
-        'Caixa',
-        fase: 'F3',
+      GoRoute(
+        path: '/caixa',
+        parentNavigatorKey: raiz,
+        builder: (_, _) => const CaixasPage(),
         routes: [
-          tela(
-            'atual',
-            'Caixa atual',
-            fase: 'F3',
-            routes: [tela('fechar', 'Fechar caixa', fase: 'F3')],
+          GoRoute(
+            path: 'atual',
+            parentNavigatorKey: raiz,
+            builder: (_, _) => const CaixaAtualPage(),
+            routes: [GoRoute(path: 'fechar', parentNavigatorKey: raiz, builder: (_, _) => const FecharCaixaPage())],
           ),
-          tela('abrir', 'Abrir caixa', fase: 'F3'),
-          tela(':id', 'Caixa', fase: 'F3'),
+          GoRoute(path: 'abrir', parentNavigatorKey: raiz, builder: (_, _) => const AbrirCaixaPage()),
+          GoRoute(path: ':id', parentNavigatorKey: raiz, builder: (_, s) => CaixaDetalhePage(id: s.pathParameters['id']!)),
         ],
       ),
       tela('/categorias', 'Categorias', fase: 'F5'),

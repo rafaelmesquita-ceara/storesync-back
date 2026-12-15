@@ -175,13 +175,17 @@ class SsChipBar extends StatelessWidget {
 }
 
 /// Alternância em pílula (Pagar/Receber, Sangria/Suprimento, R$/%).
+///
+/// Com [destaque], a opção escolhida fica dourada; o subtítulo da opção ([SsOption.subtitle])
+/// aparece embaixo do rótulo ("Sangria" / "tirar dinheiro").
 class SsSegmented<T> extends StatelessWidget {
-  const SsSegmented({super.key, required this.options, required this.value, required this.onChanged, this.height = 40});
+  const SsSegmented({super.key, required this.options, required this.value, required this.onChanged, this.height = 40, this.destaque = false});
 
   final List<SsOption<T>> options;
   final T value;
   final ValueChanged<T>? onChanged;
   final double height;
+  final bool destaque;
 
   @override
   Widget build(BuildContext context) {
@@ -198,33 +202,48 @@ class SsSegmented<T> extends StatelessWidget {
         children: [
           for (final o in options)
             Expanded(
-              child: Semantics(
-                selected: o.value == value,
-                button: true,
-                child: Material(
-                  color: o.value == value ? c.surfaceRaised : Colors.transparent,
-                  borderRadius: BorderRadius.circular(SsRadii.sm),
-                  child: InkWell(
+              child: Builder(builder: (context) {
+                final sel = o.value == value;
+                final fundo = !sel ? Colors.transparent : (destaque ? c.accent : c.surfaceRaised);
+                final cor = !sel ? c.textMuted : (destaque ? c.onAccent : c.textPrimary);
+                return Semantics(
+                  selected: sel,
+                  button: true,
+                  child: Material(
+                    color: fundo,
                     borderRadius: BorderRadius.circular(SsRadii.sm),
-                    onTap: onChanged == null || !o.enabled ? null : () => onChanged!(o.value),
-                    child: SizedBox(
-                      height: height,
-                      child: Center(
-                        child: Text(
-                          o.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.labelLarge?.copyWith(
-                            fontSize: height < 40 ? 13 : 14,
-                            color: o.value == value ? c.textPrimary : c.textMuted,
-                            fontWeight: o.value == value ? FontWeight.w700 : FontWeight.w600,
-                          ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(SsRadii.sm),
+                      onTap: onChanged == null || !o.enabled ? null : () => onChanged!(o.value),
+                      child: SizedBox(
+                        height: height,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              o.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.labelLarge?.copyWith(
+                                fontSize: height < 40 ? 13 : (o.subtitle == null ? 14 : 15),
+                                color: !sel && o.subtitle != null ? c.textSecondary : cor,
+                                fontWeight: sel ? FontWeight.w700 : FontWeight.w600,
+                              ),
+                            ),
+                            if (o.subtitle != null)
+                              Text(
+                                o.subtitle!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.bodySmall?.copyWith(fontSize: 11.5, color: sel && destaque ? c.onAccent : c.textMuted),
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
             ),
         ],
       ),

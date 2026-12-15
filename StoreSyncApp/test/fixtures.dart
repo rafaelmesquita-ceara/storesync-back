@@ -163,3 +163,118 @@ Map<String, Object?> buscaCa() => {
       ],
       'sales': <Object>[],
     };
+
+// ── Caixa (F3) ─────────────────────────────────────────────────────────
+
+Map<String, Object?> forma(String nome, int tipo, double total, int qtd) => {
+      'paymentMethodId': 'pm-$nome',
+      'name': nome,
+      'type': tipo,
+      'total': total,
+      'quantidade': qtd,
+    };
+
+Map<String, Object?> movimentacao(int tipo, String descricao, double valor, String quando) => {
+      'movimentacaoCaixaId': 'mov-$quando',
+      'caixaId': 'cx',
+      'tipo': tipo,
+      'descricao': descricao,
+      'valor': valor,
+      'createdAt': quando,
+      'tipoLabel': tipo == 1 ? 'Sangria' : 'Suprimento',
+    };
+
+Map<String, Object?> vendaDoCaixa(String id, double total, {int status = 2}) => {
+      'saleId': id,
+      'referencia': 'V$id',
+      'totalAmount': total,
+      'status': status,
+      'saleDate': '2026-12-14T10:00:00',
+    };
+
+/// GET /api/caixa/{id} do caixa aberto: valor inicial 200, dinheiro 1.040, suprimento 100, sangria 220.
+Map<String, Object?> caixaAtual() => {
+      ...caixaAberto(),
+      'valorAbertura': 200.0,
+      'totalDinheiroLiquido': 1040.0,
+      'saldoEsperado': 1120.0,
+      'vendas': [
+        vendaDoCaixa('1', 2000.0),
+        vendaDoCaixa('2', 1482.90),
+        vendaDoCaixa('3', 99.0, status: 3),
+      ],
+      'movimentacoes': [
+        movimentacao(2, 'Moedas para troco', 100.0, '2026-12-14T10:02:00'),
+        movimentacao(1, 'Depósito no banco', 220.0, '2026-12-14T14:10:00'),
+      ],
+      'totaisPorFormaPagamento': [
+        forma('Dinheiro', 1, 1040.0, 9),
+        forma('Pix', 4, 1612.90, 10),
+        forma('Débito', 2, 480.0, 5),
+        forma('Crédito', 3, 350.0, 3),
+      ],
+    };
+
+/// GET /api/caixa/{id} de um caixa fechado com falta de R$ 12,50.
+Map<String, Object?> caixaFechado() => {
+      'caixaId': 'b1170cc8-4272-4ef2-92a6-94367e236cb0',
+      'referencia': 'CAIXA-12122026-0803',
+      'valorAbertura': 200.0,
+      'valorFechamento': 1480.0,
+      'totalVendas': 4120.30,
+      'totalSangrias': 120.0,
+      'totalSuprimentos': 100.0,
+      'valorFaltante': 12.5,
+      'valorSobra': null,
+      'status': 2,
+      'dataAbertura': '2026-12-12T08:03:00',
+      'dataFechamento': '2026-12-12T19:02:00',
+      'vendas': [vendaDoCaixa('9', 4120.30)],
+      'movimentacoes': [
+        movimentacao(2, 'Moedas para troco', 100.0, '2026-12-12T09:30:00'),
+        movimentacao(1, 'Pagamento do frete', 120.0, '2026-12-12T16:40:00'),
+      ],
+      'totalDinheiroLiquido': 1312.5,
+      'saldoEsperado': 1492.5,
+      'totaisPorFormaPagamento': [
+        forma('Pix', 4, 1890.30, 12),
+        forma('Dinheiro', 1, 1312.50, 10),
+      ],
+      'observacaoFechamento': 'Troco dado a mais numa venda da tarde.',
+      'statusLabel': 'Fechado',
+    };
+
+/// Item da lista GET /api/caixa (sem movimentações; totalVendas ao vivo no aberto).
+Map<String, Object?> caixaDaLista({
+  required String id,
+  required String abertura,
+  String? fechamento,
+  double vendas = 0,
+  double? falta,
+  double? sobra,
+  double? contado,
+}) =>
+    {
+      'caixaId': id,
+      'referencia': 'CAIXA-$id',
+      'valorAbertura': 200.0,
+      'valorFechamento': contado ?? (fechamento == null ? null : 200.0),
+      'totalVendas': vendas,
+      'totalSangrias': 0.0,
+      'totalSuprimentos': 0.0,
+      'valorFaltante': falta,
+      'valorSobra': sobra,
+      'status': fechamento == null ? 1 : 2,
+      'dataAbertura': abertura,
+      'dataFechamento': fechamento,
+      'vendas': null,
+      'movimentacoes': null,
+      'totalDinheiroLiquido': null,
+      'saldoEsperado': null,
+      'totaisPorFormaPagamento': null,
+      'observacaoFechamento': null,
+      'statusLabel': fechamento == null ? 'Aberto' : 'Fechado',
+    };
+
+Map<String, Object?> pagina(List<Object?> items, {int? total}) =>
+    {'items': items, 'totalCount': total ?? items.length, 'limit': 30, 'offset': 0};

@@ -36,6 +36,9 @@ class FakeApi implements HttpClientAdapter {
   final Map<String, FakeHandler> rotas;
   final List<RequestOptions> requests = [];
 
+  /// Rotas com id no caminho: chamado quando nenhuma rota exata atende (devolva null para 404).
+  FakeHandler? outras;
+
   void on(String rota, FakeHandler h) => rotas[rota] = h;
 
   /// Requisições feitas a uma rota ("POST /api/users/login").
@@ -46,7 +49,7 @@ class FakeApi implements HttpClientAdapter {
   Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? s, Future<void>? c) async {
     requests.add(o);
     final h = rotas['${o.method} ${o.uri.path}'];
-    final r = h == null ? const Resp(404, {'title': 'Não encontrado', 'status': 404, 'code': 'not_found'}) : h(o);
+    final r = h?.call(o) ?? outras?.call(o) ?? const Resp(404, {'title': 'Não encontrado', 'status': 404, 'code': 'not_found'});
     if (r is SemRede) throw DioException.connectionError(requestOptions: o, reason: 'sem rede');
     final status = r is Resp ? r.status : 200;
     final body = r is Resp ? r.body : r;
@@ -79,6 +82,7 @@ Future<List<Override>> overridesDeTeste({
     prefsProvider.overrideWithValue(p),
     tokenStoreProvider.overrideWithValue(tokens ?? MemoryTokenStore()),
     httpAdapterProvider.overrideWithValue(api),
+    leitorCodigoProvider.overrideWithValue(false),
   ];
 }
 

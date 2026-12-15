@@ -14,6 +14,8 @@ Future<T?> showSsSheet<T>(
   bool scrollable = true,
 }) {
   return showModalBottomSheet<T>(
+    // Por cima da barra inferior também nas abas (navegador raiz).
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

@@ -17,3 +17,12 @@ Future<void> compartilharArquivo(List<int> bytes, String nome, String mime) asyn
   await arquivo.writeAsBytes(Uint8List.fromList(bytes), flush: true);
   await SharePlus.instance.share(ShareParams(files: [XFile(arquivo.path, mimeType: mime, name: nome)], title: nome));
 }
+
+/// Comprovante em texto (WhatsApp, e-mail…).
+typedef CompartilharTexto = Future<void> Function(String texto, {String? assunto});
+
+final compartilharTextoProvider = Provider<CompartilharTexto>((ref) => compartilharTexto);
+
+Future<void> compartilharTexto(String texto, {String? assunto}) async {
+  await SharePlus.instance.share(ShareParams(text: texto, subject: assunto, title: assunto));
+}

@@ -65,6 +65,8 @@ abstract final class SsIcons {
   // Ações
   static const buscar = SsIconData('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>');
   static const mais = SsIconData('<path d="M12 5v14M5 12h14"/>');
+  static const menos = SsIconData('<path d="M5 12h14"/>');
+  static const percentual = SsIconData('<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>');
   static const check = SsIconData('<path d="m5 12 5 5 9-10"/>');
   static const checkGrande = SsIconData('<path d="m5 12.5 4.5 4.5L19 7.5"/>');
   static const lixeira = SsIconData('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>');

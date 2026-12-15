@@ -14,6 +14,13 @@ import '../features/config/config_page.dart';
 import '../features/config/senha_page.dart';
 import '../features/inicio/ui/inicio_page.dart';
 import '../features/menu/menu_page.dart';
+import '../features/vendas/data/venda.dart';
+import '../features/vendas/ui/adicionar_produto_page.dart';
+import '../features/vendas/ui/pagamento_page.dart';
+import '../features/vendas/ui/pdv_page.dart';
+import '../features/vendas/ui/venda_concluida_page.dart';
+import '../features/vendas/ui/venda_detalhe_page.dart';
+import '../features/vendas/ui/vendas_page.dart';
 import 'catalogo.dart';
 import 'em_breve.dart';
 import 'shell.dart';
@@ -61,18 +68,36 @@ GoRouter criarRouter({
         // Mesma ordem de SsAba.
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => const InicioPage())]),
-          aba(
-            '/vendas',
-            'Vendas',
-            fase: 'F4',
+          StatefulShellBranch(
             routes: [
-              tela(
-                'nova',
-                'Nova venda',
-                fase: 'F4',
-                routes: [tela('pagamento', 'Pagamento', fase: 'F4')],
+              GoRoute(
+                path: '/vendas',
+                builder: (_, _) => const VendasPage(),
+                routes: [
+                  GoRoute(
+                    path: 'nova',
+                    parentNavigatorKey: raiz,
+                    builder: (_, _) => const PdvPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'adicionar',
+                        parentNavigatorKey: raiz,
+                        builder: (_, s) => AdicionarProdutoPage(camera: s.uri.queryParameters['camera'] == '1'),
+                      ),
+                      GoRoute(path: 'pagamento', parentNavigatorKey: raiz, builder: (_, _) => const PagamentoPage()),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'concluida/:id',
+                    parentNavigatorKey: raiz,
+                    builder: (_, s) => VendaConcluidaPage(
+                      id: s.pathParameters['id']!,
+                      venda: s.extra is VendaDetalhe ? s.extra! as VendaDetalhe : null,
+                    ),
+                  ),
+                  GoRoute(path: ':id', parentNavigatorKey: raiz, builder: (_, s) => VendaDetalhePage(id: s.pathParameters['id']!)),
+                ],
               ),
-              tela(':id', 'Venda', fase: 'F4'),
             ],
           ),
           aba(

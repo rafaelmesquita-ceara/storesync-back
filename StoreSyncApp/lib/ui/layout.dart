@@ -49,7 +49,7 @@ class SsCard extends StatelessWidget {
 
 /// Topo das telas: sem fundo próprio (herda o bg), voltar, título/subtítulo e ações.
 class SsTopBar extends StatelessWidget implements PreferredSizeWidget {
-  const SsTopBar({super.key, required this.title, this.subtitle, this.onBack, this.actions = const [], this.large = false});
+  const SsTopBar({super.key, required this.title, this.subtitle, this.onBack, this.actions = const [], this.large = false, this.fechar = false});
 
   final String title;
   final String? subtitle;
@@ -60,6 +60,9 @@ class SsTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Título grande de tela raiz ("Menu", "Vendas").
   final bool large;
+
+  /// "X" no lugar da seta (fluxos que se fecham, como o PDV).
+  final bool fechar;
 
   @override
   Size get preferredSize => Size.fromHeight(large ? 64 : 56);
@@ -79,8 +82,8 @@ class SsTopBar extends StatelessWidget implements PreferredSizeWidget {
             children: [
               if (podeVoltar)
                 SsIconButton(
-                  icon: SsIcons.voltar,
-                  label: 'Voltar',
+                  icon: fechar ? SsIcons.fechar : SsIcons.voltar,
+                  label: fechar ? 'Fechar' : 'Voltar',
                   size: 44,
                   plain: true,
                   onPressed: onBack ?? () => Navigator.of(context).maybePop(),

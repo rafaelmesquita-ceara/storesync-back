@@ -122,8 +122,8 @@ class SsFilterChip extends StatelessWidget {
             child: Container(
               height: 36,
               padding: EdgeInsets.only(left: 14, right: dropdown ? 10 : 14),
-              alignment: Alignment.center,
-              child: conteudo,
+              // Center com widthFactor: não estica dentro de Wrap/Column.
+              child: Center(widthFactor: 1, child: conteudo),
             ),
           ),
         ),

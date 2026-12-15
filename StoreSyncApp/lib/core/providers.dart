@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api/api_client.dart';
 import 'auth/token_store.dart';
+import 'platform.dart';
 import 'prefs/app_prefs.dart';
 
 /// Sobrescrito no `main` com a instância já carregada.
@@ -65,3 +66,6 @@ Duration? semRetentativa(int tentativa, Object erro) => null;
 
 /// Relógio do app ("hoje", "aberto há 2 h"). Os testes fixam a data.
 final relogioProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Câmera para código de barras (só Android/iOS). Os testes desligam.
+final leitorCodigoProvider = Provider<bool>((ref) => Plataforma.temLeitorCodigo);

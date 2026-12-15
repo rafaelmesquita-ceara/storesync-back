@@ -111,7 +111,7 @@ class SsButton extends StatelessWidget {
 
 /// Botão quadrado de ícone (ex.: leitor de código ao lado da busca; busca no topo).
 class SsIconButton extends StatelessWidget {
-  const SsIconButton({super.key, required this.icon, required this.onPressed, required this.label, this.size = 52, this.plain = false, this.color});
+  const SsIconButton({super.key, required this.icon, required this.onPressed, required this.label, this.size = 52, this.plain = false, this.color, this.fill});
 
   final SsIconData icon;
   final VoidCallback? onPressed;
@@ -124,21 +124,25 @@ class SsIconButton extends StatelessWidget {
   final bool plain;
   final Color? color;
 
+  /// Fundo cheio (ex.: `c.accent` no "+" do PDV); some a borda.
+  final Color? fill;
+
   @override
   Widget build(BuildContext context) {
     final c = context.ss;
     final radius = BorderRadius.circular(size >= 52 ? SsRadii.md : 14);
-    return Semantics(
+    final botao = Semantics(
       button: true,
       label: label,
+      enabled: onPressed != null,
       excludeSemantics: true,
       child: Tooltip(
         message: label,
         child: Material(
-          color: plain ? Colors.transparent : (size >= 52 ? c.surfaceRaised : c.surface),
+          color: fill ?? (plain ? Colors.transparent : (size >= 52 ? c.surfaceRaised : c.surface)),
           shape: RoundedRectangleBorder(
             borderRadius: radius,
-            side: plain ? BorderSide.none : BorderSide(color: size >= 52 ? c.borderStrong : c.border),
+            side: plain || fill != null ? BorderSide.none : BorderSide(color: size >= 52 ? c.borderStrong : c.border),
           ),
           child: InkWell(
             borderRadius: radius,
@@ -151,6 +155,7 @@ class SsIconButton extends StatelessWidget {
         ),
       ),
     );
+    return onPressed == null ? Opacity(opacity: SsOpacity.disabled, child: botao) : botao;
   }
 }
 

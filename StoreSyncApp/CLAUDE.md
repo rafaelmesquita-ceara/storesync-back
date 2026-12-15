@@ -64,6 +64,15 @@ Caixa (`features/caixa`): `caixaAbertoProvider` (resumo, pede só Vendas; Menu/I
 chame `caixaMudou(ref)`. Com o caixa aberto os totais da tabela ficam zerados: sangrias e
 suprimentos saem das movimentações.
 
+PDV (`features/vendas/pdv`): a venda em andamento é o `rascunhoProvider` (uma por aparelho, salva no
+`shared_preferences` a cada mudança; ids gerados no app com `novoId()`). `FinalizadorVenda` envia e finaliza
+conferindo antes o que já está no servidor, então pode ser repetido depois de queda de rede sem duplicar
+venda nem abater estoque duas vezes. Só apague o rascunho depois que o finalizar voltar. Testes do PDV usam
+`test/features/vendas/servidor_vendas.dart` (backend de vendas em memória sobre `FakeApi.outras`, com
+`derrubar`/`perderResposta` para simular a rede caindo). `leitorCodigoProvider` diz se há câmera para ler
+código (falso nos testes e no Windows); `compartilharTextoProvider` compartilha o comprovante em texto.
+Sheets (`showSsSheet`) abrem no navegador raiz, por cima da barra inferior.
+
 ## Regras
 
 - TDD: teste antes da implementação (`test/` espelha `lib/`); nomes descritivos em português.

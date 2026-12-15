@@ -22,24 +22,27 @@ final ultimoFechadoProvider = FutureProvider.autoDispose<Caixa?>((ref) async {
   }
 });
 
-/// Abrir caixa (`Caixa-Abrir`).
+/// Abrir caixa (`Caixa-Abrir`). Com [paraVender], é a tela do PDV com o caixa fechado
+/// (`PDV-CaixaFechado`): abre e continua na venda.
 class AbrirCaixaPage extends ConsumerWidget {
-  const AbrirCaixaPage({super.key});
+  const AbrirCaixaPage({super.key, this.paraVender = false});
+  final bool paraVender;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ultimo = ref.watch(ultimoFechadoProvider);
     return switch (ultimo) {
-      AsyncData(:final value) => _AbrirForm(ultimo: value),
-      AsyncError() => const _AbrirForm(ultimo: null),
+      AsyncData(:final value) => _AbrirForm(ultimo: value, paraVender: paraVender),
+      AsyncError() => _AbrirForm(ultimo: null, paraVender: paraVender),
       _ => const Scaffold(body: SafeArea(child: EsqueletoCaixa())),
     };
   }
 }
 
 class _AbrirForm extends ConsumerStatefulWidget {
-  const _AbrirForm({required this.ultimo});
+  const _AbrirForm({required this.ultimo, required this.paraVender});
   final Caixa? ultimo;
+  final bool paraVender;
 
   @override
   ConsumerState<_AbrirForm> createState() => _AbrirFormState();
@@ -60,7 +63,8 @@ class _AbrirFormState extends ConsumerState<_AbrirForm> {
       if (!mounted) return;
       caixaMudou(ref);
       showSsToast(context, 'Caixa aberto');
-      context.pushReplacement('/caixa/atual');
+      // No PDV a própria tela troca para o carrinho quando o caixa abre.
+      if (!widget.paraVender) context.pushReplacement('/caixa/atual');
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() => _enviando = false);
@@ -110,10 +114,13 @@ class _AbrirFormState extends ConsumerState<_AbrirForm> {
               ),
             ),
             const SizedBox(height: SsSpacing.lg),
-            Text('Abrir caixa', style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
+            Text(widget.paraVender ? 'Abra o caixa para vender' : 'Abrir caixa',
+                style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: SsSpacing.xs),
             Text(
-              'Conte o dinheiro da gaveta e informe o valor inicial. Ele é a base do valor esperado no fechamento.',
+              widget.paraVender
+                  ? 'Toda venda entra num caixa aberto. Conte o dinheiro da gaveta agora e informe abaixo: ele vira o valor inicial.'
+                  : 'Conte o dinheiro da gaveta e informe o valor inicial. Ele é a base do valor esperado no fechamento.',
               style: t.bodyLarge?.copyWith(color: c.textSecondary, height: 1.45),
             ),
             const SizedBox(height: SsSpacing.xl),
@@ -137,9 +144,13 @@ class _AbrirFormState extends ConsumerState<_AbrirForm> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SsButton.primary(label: 'Abrir caixa', loading: _enviando, onPressed: _valor == null ? null : _abrir),
+              SsButton.primary(
+                label: widget.paraVender ? 'Abrir caixa e vender' : 'Abrir caixa',
+                loading: _enviando,
+                onPressed: _valor == null ? null : _abrir,
+              ),
               const SizedBox(height: SsSpacing.xs),
-              SsButton.ghost(label: 'Cancelar', onPressed: _enviando ? null : () => Navigator.of(context).maybePop()),
+              SsButton.ghost(label: widget.paraVender ? 'Agora não' : 'Cancelar', onPressed: _enviando ? null : () => Navigator.of(context).maybePop()),
             ],
           ),
         ),
